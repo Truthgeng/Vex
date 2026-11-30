@@ -42,7 +42,7 @@ export type InsiderSignals = { snapshot: InsiderSnapshot; moves: string[]; sold:
 /** One payment the agent made for data, with the Celo transaction that proves it. */
 export type PaidCall = {
   service: string;
-  /** USDC, 6-decimal units as a string */
+  /** USDT, 6-decimal units as a string */
   amount: string;
   txHash?: string;
   /** "agent" = paid from the agent's own wallet, "tab" = paid straight from the user's Altana wallet */

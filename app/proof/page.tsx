@@ -38,7 +38,7 @@ export default async function Proof() {
             <div><b>{scans} · {list.length - scans}</b><span>scans · deep checks charged</span></div>
             <div><b>{auto}</b><span>run on schedule, no one clicking</span></div>
             <div><b>{payers}</b><span>paying wallets, {wallets.length} tabs opened</span></div>
-            <div><b>{showUsdc(total)}</b><span>USDC charged in total</span></div>
+            <div><b>{showUsdc(total)}</b><span>USDT charged in total</span></div>
           </div>
 
           <section className="sec" style={{ marginTop: 40 }}>
@@ -56,7 +56,7 @@ export default async function Proof() {
                         <td className="dim">{when(p.at)}</td>
                         <td><a className="tx" href={`https://celoscan.io/address/${p.wallet}`} target="_blank" rel="noreferrer">{short(p.wallet)}</a></td>
                         <td>{p.subject}</td>
-                        <td>{showUsdc(p.amount)} USDC</td>
+                        <td>{showUsdc(p.amount)} USDT</td>
                         <td className="hide-sm dim">{p.auto ? <span className="pill auto">on schedule</span> : <span className="pill">by the user</span>}</td>
                         <td>{p.tx ? <a className="tx" href={`https://celoscan.io/tx/${p.tx}`} target="_blank" rel="noreferrer">{p.tx.slice(0, 12)}…</a> : <span className="faint">none</span>}</td>
                       </tr>
@@ -70,7 +70,7 @@ export default async function Proof() {
           <section className="sec">
             <div className="sec-h">
               <h3>Cap tests</h3>
-              <span>Vex asks to move 0.01 USDC more than a tab has left, with its usual key and call</span>
+              <span>Vex asks to move 0.01 USDT more than a tab has left, with its usual key and call</span>
             </div>
             {caps.length === 0 ? (
               <div className="empty"><span className="serif">No live cap tests yet.</span>Each one is listed here, refused or not.</div>

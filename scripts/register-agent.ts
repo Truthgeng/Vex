@@ -1,5 +1,5 @@
 import { parseAbi, parseEventLogs } from "viem";
-import { USDC_FEE_CURRENCY } from "../lib/config";
+import { TAB_FEE_CURRENCY } from "../lib/config";
 import { agentAccount, agentWalletClient, publicClient } from "../lib/server/agent";
 
 // Mints the agent's ERC-8004 identity on Celo mainnet, from the agent wallet,
@@ -24,7 +24,7 @@ async function main() {
     abi,
     functionName: "register",
     args: [agentURI],
-    feeCurrency: USDC_FEE_CURRENCY,
+    feeCurrency: TAB_FEE_CURRENCY,
   });
   const receipt = await publicClient().waitForTransactionReceipt({ hash });
   // The identity is an ERC-721: read the id from the mint, not from a simulated return value

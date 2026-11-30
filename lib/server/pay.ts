@@ -29,7 +29,7 @@ async function readBody(service: string, res: Response): Promise<unknown> {
 export function agentPayer(receipts: PaidCall[]): Payer {
   return async (service, path, body, maxUsd) => {
     const res = await x402.payingFetch(
-      { account: agentAccount(), network: "celo", preferredToken: "USDC" },
+      { account: agentAccount(), network: "celo", preferredToken: "USDT" },
       `${BUY_GATEWAY}${path}`,
       {
         method: "POST",
@@ -67,7 +67,7 @@ export function directPayer(session: Session, receipts: PaidCall[]): Payer {
     if (probe.status !== 402) return readBody(service, probe);
     const asked = await askedAmount(probe);
     if (asked === null || asked > usdc(maxUsd)) {
-      throw new Error(`${service} asked for ${asked ?? "an unreadable amount"}, over the ${maxUsd} USDC maximum`);
+      throw new Error(`${service} asked for ${asked ?? "an unreadable amount"}, over the ${maxUsd} USDT maximum`);
     }
     const res = await fetchWithX402(session, url, init, { chainId: CELO_CHAIN_ID, preferRail: "eip3009" });
     const settled = decodeSettlement(res.headers.get("PAYMENT-RESPONSE") ?? res.headers.get("X-PAYMENT-RESPONSE"));

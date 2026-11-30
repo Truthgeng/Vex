@@ -1,5 +1,5 @@
 import { encodeFunctionData, erc20Abi } from "viem";
-import { CELO_USDC, CELO_CHAIN_ID } from "@/lib/config";
+import { TAB_TOKEN, CELO_CHAIN_ID } from "@/lib/config";
 import type { CapTest } from "@/lib/types";
 import { altana, agentAccount, openTab } from "./agent";
 import { readAllowance } from "./allowance";
@@ -7,10 +7,10 @@ import { isDemo, isMock } from "./scout";
 import { refundTab } from "./tab";
 import { addCapTest, type TabRecord } from "./store";
 
-const OVER_BY = 10_000n; // 0.01 USDC past what the cap has left
+const OVER_BY = 10_000n; // 0.01 USDT past what the cap has left
 
 /**
- * Proves the cap is real. Vex asks Altana to move 0.01 USDC more than the
+ * Proves the cap is real. Vex asks Altana to move 0.01 USDT more than the
  * tab has left today, using the same session key and the same call it uses
  * for every check. The account should refuse it.
  *
@@ -41,7 +41,7 @@ export async function runCapTest(tab: TabRecord): Promise<CapTest> {
 
   let result: CapTest;
   try {
-    const res = await altana().execute({ session, calls: [{ to: CELO_USDC, data, value: 0n }], feeToken: CELO_USDC, chainId: CELO_CHAIN_ID });
+    const res = await altana().execute({ session, calls: [{ to: TAB_TOKEN, data, value: 0n }], feeToken: TAB_TOKEN, chainId: CELO_CHAIN_ID });
     if (res.status === "CONFIRMED") {
       // Should never happen. Give it back and say so
       const refund = await refundTab(session.walletAddress, attempted);

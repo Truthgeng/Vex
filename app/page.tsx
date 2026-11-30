@@ -43,8 +43,8 @@ export default async function Home() {
               <a className="btn btn-line" href="/app?demo=1">Try the demo</a>
             </div>
             <div className="facts">
-              <div><b>{showUsdc(scanPrice())} USDC</b><span>a daily scan</span></div>
-              <div><b>{showUsdc(checkPrice())} USDC</b><span>a deep check, when needed</span></div>
+              <div><b>{showUsdc(scanPrice())} USDT</b><span>a daily scan</span></div>
+              <div><b>{showUsdc(checkPrice())} USDT</b><span>a deep check, when needed</span></div>
               <div><b>Capped</b><span>by Altana, onchain</span></div>
             </div>
           </div>
@@ -94,7 +94,7 @@ export default async function Home() {
           <p className="kicker">How it pays</p>
           <h2>Vex spends on its own. The chain keeps it honest.</h2>
           <p className="lead">
-            You open a tab on your own Altana wallet. Vex can move USDC only, up to your daily cap, until the date you set. It decides what
+            You open a tab on your own Altana wallet. Vex can move USDT only, up to your daily cap, until the date you set. It decides what
             each project deserves: a cheap scan most days, a deep check when something moves.
           </p>
           <div className="flow">
@@ -112,8 +112,8 @@ export default async function Home() {
               <small>Enforced by Altana on Celo</small>
               <b>The tab</b>
               <ul>
-                <li><span>Can move</span><span>USDC only</span></li>
-                <li><span>Daily cap</span><span>you pick, e.g. 1 USDC</span></li>
+                <li><span>Can move</span><span>USDT only</span></li>
+                <li><span>Daily cap</span><span>you pick, e.g. 1 USDT</span></li>
                 <li><span>Ends</span><span>you pick, e.g. 7 days</span></li>
                 <li><span>Close</span><span>any time</span></li>
               </ul>
@@ -123,8 +123,8 @@ export default async function Home() {
               <small>Buys only what it needs</small>
               <b>Vex</b>
               <ul>
-                <li><span>Daily scan</span><span>{showUsdc(scanPrice())} USDC</span></li>
-                <li><span>Deep check</span><span>{showUsdc(checkPrice())} USDC</span></li>
+                <li><span>Daily scan</span><span>{showUsdc(scanPrice())} USDT</span></li>
+                <li><span>Deep check</span><span>{showUsdc(checkPrice())} USDT</span></li>
                 <li><span>Holder read</span><span>free</span></li>
               </ul>
             </div>
@@ -134,7 +134,7 @@ export default async function Home() {
               <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.6"><path d="M1 1l8 8M9 1L1 9" /></svg>
             </span>
             <span>
-              The cap test: Vex asks to move <b>0.01 USDC more</b> than a tab has left today, and the account refuses. Every test is on the{" "}
+              The cap test: Vex asks to move <b>0.01 USDT more</b> than a tab has left today, and the account refuses. Every test is on the{" "}
               <a href="/proof">proof page</a>.
             </span>
           </div>
@@ -171,7 +171,7 @@ export default async function Home() {
               <h5>What made Vex look closer</h5>
               Today&apos;s scan: posts tagging it jumped from 20 to 48
               <h5>Cost</h5>
-              0.06 USDC from your tab · <span style={{ color: "#6ab3f3" }}>celoscan.io/tx/…</span>
+              0.06 USDT from your tab · <span style={{ color: "#6ab3f3" }}>celoscan.io/tx/…</span>
               <div className="time">08:02</div>
             </div>
           </div>

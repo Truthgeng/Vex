@@ -1,6 +1,6 @@
 import { checkX402SpendCap, type Session } from "@altananetwork/sdk";
 import type { PublicClient } from "viem";
-import { CELO_USDC, CELO_CHAIN_ID } from "@/lib/config";
+import { TAB_TOKEN, CELO_CHAIN_ID } from "@/lib/config";
 import type { Allowance } from "@/lib/types";
 import { agentAccount, publicClient } from "./agent";
 
@@ -15,10 +15,10 @@ import { agentAccount, publicClient } from "./agent";
 export async function readAllowance(session: Session): Promise<Allowance> {
   const status = await checkX402SpendCap(
     session,
-    { scheme: "exact", network: `eip155:${CELO_CHAIN_ID}`, asset: CELO_USDC, amount: "0", payTo: agentAccount().address },
+    { scheme: "exact", network: `eip155:${CELO_CHAIN_ID}`, asset: TAB_TOKEN, amount: "0", payTo: agentAccount().address },
     { publicClient: publicClient() as unknown as PublicClient },
   );
-  // The tightest cap on USDC decides what is left
+  // The tightest cap on USDT decides what is left
   const cap = [...status.caps].sort((a, b) => (a.remaining < b.remaining ? -1 : 1))[0];
   if (!cap) return { limit: "0", spent: "0", remaining: "0", periodStart: 0, source: "chain" };
   return {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, CELO, serializeSession, type Signer } from "@altananetwork/sdk";
 import { encodeFunctionData, erc20Abi, isAddress } from "viem";
-import { CELO_USDC, CELO_CHAIN_ID, TAB_CALLS, usdc, showUsdc } from "@/lib/config";
+import { TAB_TOKEN, CELO_CHAIN_ID, TAB_CALLS, usdc, showUsdc } from "@/lib/config";
 import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch } from "@/lib/types";
 
 type AgentInfo = {
@@ -122,7 +122,7 @@ export default function Desk() {
 
   useEffect(() => {
     if (!wallet || demo) return;
-    client.balances({ wallet: wallet as `0x${string}`, tokens: [CELO_USDC], chainId: CELO_CHAIN_ID })
+    client.balances({ wallet: wallet as `0x${string}`, tokens: [TAB_TOKEN], chainId: CELO_CHAIN_ID })
       .then((b) => setBalance((b.tokens?.[0] as { display?: string } | undefined)?.display ?? "0"))
       .catch(() => setBalance("?"));
   }, [wallet, demo, client, busy, tick]);
@@ -176,12 +176,12 @@ export default function Desk() {
     const agentKey: Signer = { type: "privateKey", address: agent.sessionAddress, publicKey: agent.sessionPublicKey, signDigest: () => Promise.reject(new Error("The page never signs with the agent key")) };
     const session = await client.grantSession({
       wallet: { address: wallet as `0x${string}` }, signer,
-      permissions: { calls: TAB_CALLS, spend: [{ token: CELO_USDC, limit: usdc(daily), period: "day" }] },
+      permissions: { calls: TAB_CALLS, spend: [{ token: TAB_TOKEN, limit: usdc(daily), period: "day" }] },
       expiry: Math.floor(Date.now() / 1000) + Number(days) * 86_400,
-      sessionSigner: agentKey, feeToken: CELO_USDC, feeSpendLimit: usdc("0.5"), chainId: CELO_CHAIN_ID,
+      sessionSigner: agentKey, feeToken: TAB_TOKEN, feeSpendLimit: usdc("0.5"), chainId: CELO_CHAIN_ID,
     });
-    if (session.status !== "granted") throw new Error("The tab wasn't opened. Check the wallet has USDC and a little CELO.");
-    if (agent.payMode === "direct") await client.approveSignatureChecker({ wallet: { address: wallet as `0x${string}` }, signer, session, checker: CELO_USDC, chainId: CELO_CHAIN_ID });
+    if (session.status !== "granted") throw new Error("The tab wasn't opened. Check the wallet has USDT and a little CELO.");
+    if (agent.payMode === "direct") await client.approveSignatureChecker({ wallet: { address: wallet as `0x${string}` }, signer, session, checker: TAB_TOKEN, chainId: CELO_CHAIN_ID });
     const stored = serializeSession(session);
     let body: { ownerToken: string; tab: TabState } | null = null;
     for (let i = 0; i < 6 && !body; i++) {
@@ -198,7 +198,7 @@ export default function Desk() {
   const closeTab = () => run("Closing your tab", async () => {
     if (!demo) {
       if (!wallet || !signer || !tab) throw new Error("Unlock your wallet first.");
-      await client.revokeSession({ wallet: { address: wallet as `0x${string}` }, signer, session: tab.session.publicKey, feeToken: CELO_USDC });
+      await client.revokeSession({ wallet: { address: wallet as `0x${string}` }, signer, session: tab.session.publicKey, feeToken: TAB_TOKEN });
     }
     await api("/api/tab", { method: "DELETE" }).catch(() => undefined);
     setTab(null); setToken(null); keep(K.token, null); setSel(null);
@@ -212,10 +212,10 @@ export default function Desk() {
     if (amount <= 0n) throw new Error("Enter an amount.");
     const res = await client.execute({
       wallet: { address: wallet as `0x${string}` }, signer,
-      calls: [{ to: CELO_USDC, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [wd.to, amount] }), value: 0n }],
-      feeToken: CELO_USDC, chainId: CELO_CHAIN_ID,
+      calls: [{ to: TAB_TOKEN, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [wd.to, amount] }), value: 0n }],
+      feeToken: TAB_TOKEN, chainId: CELO_CHAIN_ID,
     });
-    if (res.status !== "CONFIRMED") throw new Error("The transfer didn't go through. Leave a little USDC for the fee.");
+    if (res.status !== "CONFIRMED") throw new Error("The transfer didn't go through. Leave a little USDT for the fee.");
     setWd({ to: "", amount: "" });
   }, "Sent");
 
@@ -269,7 +269,7 @@ export default function Desk() {
       <div className="desk-bar">
         <div className="wrap">
           {demo && <span className="sample">demo desk</span>}
-          <div className="chip"><span className="celo-dot" /> <span className="mono">{short(wallet!)}</span> <b>{demo ? "5.00" : balance || "…"} USDC</b></div>
+          <div className="chip"><span className="celo-dot" /> <span className="mono">{short(wallet!)}</span> <b>{demo ? "5.00" : balance || "…"} USDT</b></div>
           <span className="chip-sep" />
           <div className="chip">Today <div className="tiny-bar"><i style={{ width: `${capUnits ? Math.min(100, (Number(spent) / Number(capUnits)) * 100) : 0}%` }} /></div> <b>{showUsdc(spent)} / {showUsdc(capUnits)}</b>{room && <span className="faint">from Celo</span>}</div>
           <span className="chip-sep" />
@@ -350,7 +350,7 @@ export default function Desk() {
                 <div className="wallet-grid">
                   <div className="panel">
                     <div className="sec-h"><h3>Wallet</h3><span>{demo ? "demo" : "yours alone"}</span></div>
-                    <div className="big">{demo ? "5.00" : balance || "…"} <span className="dim" style={{ font: "400 15px var(--sans)" }}>USDC</span></div>
+                    <div className="big">{demo ? "5.00" : balance || "…"} <span className="dim" style={{ font: "400 15px var(--sans)" }}>USDT</span></div>
                     <p className="mono dim" style={{ wordBreak: "break-all", margin: "10px 0 14px" }}>{wallet}</p>
                     <button className="btn btn-line btn-sm" onClick={() => { navigator.clipboard?.writeText(wallet!); setDone("Address copied"); setTimeout(() => setDone(""), 1600); }}>Copy address to fund</button>
                   </div>
@@ -358,7 +358,7 @@ export default function Desk() {
                     <div className="sec-h"><h3>Withdraw</h3><span>signed with your passkey</span></div>
                     <label className="field"><span>Send to</span><input className="input mono" value={wd.to} onChange={(e) => setWd({ ...wd, to: e.target.value })} placeholder="0x…" /></label>
                     <div className="row" style={{ alignItems: "flex-end" }}>
-                      <label className="field"><span>Amount, USDC</span><input className="input" inputMode="decimal" value={wd.amount} onChange={(e) => setWd({ ...wd, amount: e.target.value })} /></label>
+                      <label className="field"><span>Amount, USDT</span><input className="input" inputMode="decimal" value={wd.amount} onChange={(e) => setWd({ ...wd, amount: e.target.value })} /></label>
                       <button className="btn btn-paper btn-sm" style={{ marginBottom: 10 }} onClick={withdraw} disabled={!!busy || demo || locked}>Send</button>
                     </div>
                     <p className="note">{demo ? "Off on the demo desk." : locked ? "Unlock your wallet first." : "Vex can't move money here. Only you can."}</p>
@@ -367,19 +367,19 @@ export default function Desk() {
                 <div className="panel">
                   <div className="sec-h"><h3>The tab</h3><span>{room ? "read from the account on Celo" : demo ? "demo" : ""}</span></div>
                   <div className="stats">
-                    <div><b>{showUsdc(capUnits)}</b><span>USDC a day</span></div>
+                    <div><b>{showUsdc(capUnits)}</b><span>USDT a day</span></div>
                     <div><b>{showUsdc(spent)}</b><span>spent today</span></div>
                     <div><b>{showUsdc(capUnits > spent ? capUnits - spent : 0n)}</b><span>left today</span></div>
                     <div><b>{new Date(tab!.session.expiry * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</b><span>ends</span></div>
                   </div>
-                  <p className="note">Vex may only call USDC transfer. The daily limit resets at 00:00 UTC.</p>
+                  <p className="note">Vex may only call USDT transfer. The daily limit resets at 00:00 UTC.</p>
                   <div className="row" style={{ marginTop: 14 }}>
                     <button className="btn btn-line btn-sm" onClick={testCap} disabled={!!busy}>Test the cap</button>
                     <button className="btn btn-line btn-sm" onClick={closeTab} disabled={!!busy || locked}>Close the tab</button>
                   </div>
                   {capTest && (
                     <div className={`callout ${capTest.refused ? "good" : "bad"}`} role="status">
-                      Vex asked to move <b>{showUsdc(capTest.attempted)} USDC</b>, 0.01 more than the tab had left. <b className="r">{capTest.refused ? "Refused." : "It went through and was refunded."}</b>
+                      Vex asked to move <b>{showUsdc(capTest.attempted)} USDT</b>, 0.01 more than the tab had left. <b className="r">{capTest.refused ? "Refused." : "It went through and was refunded."}</b>
                       <div className="faint" style={{ marginTop: 4 }}>{capTest.reason} {txLink(capTest.tx)} {capTest.demo && <span className="sample">demo</span>}</div>
                     </div>
                   )}
@@ -429,14 +429,14 @@ function Setup(p: {
           <li className={`step ${cls(2)}`}>
             <span className="n">{stage > 2 ? "✓" : "2"}</span>
             <div>
-              <h3>Add a few dollars of USDC on Celo</h3>
-              <p>{funded ? `${p.balance} USDC in the wallet.` : "Send USDC on Celo from any wallet or exchange, plus a little CELO for the one-time setup fee."}</p>
+              <h3>Add a few dollars of USDT on Celo</h3>
+              <p>{funded ? `${p.balance} USDT in the wallet.` : "Send USDT on Celo from any wallet or exchange, plus a little CELO for the one-time setup fee."}</p>
               {stage === 2 && (
                 <div className="body">
                   <p className="mono" style={{ wordBreak: "break-all", marginBottom: 12 }}>{p.wallet}</p>
                   <div className="row">
                     <button className="btn btn-paper btn-sm" onClick={() => navigator.clipboard?.writeText(p.wallet!)}>Copy address</button>
-                    <span className="note" style={{ alignSelf: "center" }}>Balance: {p.balance || "checking…"} USDC. This page updates when it lands.</span>
+                    <span className="note" style={{ alignSelf: "center" }}>Balance: {p.balance || "checking…"} USDT. This page updates when it lands.</span>
                   </div>
                 </div>
               )}
@@ -446,16 +446,16 @@ function Setup(p: {
             <span className="n">3</span>
             <div>
               <h3>Open a tab for Vex</h3>
-              <p>Vex can move USDC only, up to your daily cap, until the date you set. Altana enforces it on Celo.</p>
+              <p>Vex can move USDT only, up to your daily cap, until the date you set. Altana enforces it on Celo.</p>
               {stage === 3 && (
                 <div className="body">
                   <div className="limits">
-                    <label className="limit"><small>Daily cap, USDC</small><input inputMode="decimal" value={p.daily} onChange={(e) => p.setDaily(e.target.value)} /></label>
+                    <label className="limit"><small>Daily cap, USDT</small><input inputMode="decimal" value={p.daily} onChange={(e) => p.setDaily(e.target.value)} /></label>
                     <label className="limit"><small>Days</small><input inputMode="numeric" value={p.days} onChange={(e) => p.setDays(e.target.value)} /></label>
-                    <div className="limit"><small>Can move</small><span className="fixed">USDC only</span></div>
+                    <div className="limit"><small>Can move</small><span className="fixed">USDT only</span></div>
                   </div>
                   <button className="btn btn-paper" onClick={p.onOpen} disabled={p.busy}>Open the tab</button>
-                  <p className="note" style={{ marginTop: 12 }}>A daily scan costs 0.01 USDC, a deep check {p.agent?.checkPrice ?? "0.05"}. You can close the tab any time.</p>
+                  <p className="note" style={{ marginTop: 12 }}>A daily scan costs 0.01 USDT, a deep check {p.agent?.checkPrice ?? "0.05"}. You can close the tab any time.</p>
                 </div>
               )}
             </div>
@@ -552,16 +552,16 @@ function Dossier(p: {
 
       {(spentHere.length > 0 || (p.onceOnly && r)) && (
         <section className="sec">
-          <div className="sec-h"><h3>What Vex spent on it</h3><span>{showUsdc(p.onceOnly && r?.charge ? BigInt(r.charge.amount) : total)} USDC in total</span></div>
+          <div className="sec-h"><h3>What Vex spent on it</h3><span>{showUsdc(p.onceOnly && r?.charge ? BigInt(r.charge.amount) : total)} USDT in total</span></div>
           <table className="tbl">
             <tbody>
               {p.onceOnly && r
-                ? <tr><td>One-off deep check</td><td>{r.charge ? `${showUsdc(r.charge.amount)} USDC` : "free"}</td><td>{txLink(r.charge?.txHash)}</td></tr>
+                ? <tr><td>One-off deep check</td><td>{r.charge ? `${showUsdc(r.charge.amount)} USDT` : "free"}</td><td>{txLink(r.charge?.txHash)}</td></tr>
                 : spentHere.slice(0, 8).map((l, i) => (
                   <tr key={i}>
                     <td className="dim" style={{ whiteSpace: "nowrap" }}>{ago(l.at)}</td>
                     <td>{l.depth === "scan" ? "Daily scan" : "Deep check"} {l.auto && <span className="pill auto">on schedule</span>}</td>
-                    <td style={{ whiteSpace: "nowrap" }}>{showUsdc(l.amount!)} USDC</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{showUsdc(l.amount!)} USDT</td>
                     <td>{txLink(l.tx) ?? (r?.mode === "mock" ? <span className="faint">sample</span> : null)}</td>
                   </tr>
                 ))}
@@ -650,7 +650,7 @@ function Activity({ log, demo }: { log: LogEntry[]; demo: boolean }) {
             {l.verdict && l.kind === "check" && <> <span className={`vtag ${vClass(l.verdict)}`}>{l.score}</span></>}
             {l.note && <small>{l.note}</small>}
           </div>
-          <span className="amt">{l.amount ? `${showUsdc(l.amount)} USDC${demo ? " sample" : ""}` : ""}{l.tx && <><br />{txLink(l.tx)}</>}</span>
+          <span className="amt">{l.amount ? `${showUsdc(l.amount)} USDT${demo ? " sample" : ""}` : ""}{l.tx && <><br />{txLink(l.tx)}</>}</span>
         </li>
       ))}
     </ul>

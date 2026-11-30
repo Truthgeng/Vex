@@ -95,7 +95,7 @@ export async function runWatch(tab: TabRecord, watch: Watch, auto: boolean): Pro
   const room = await roomToday(tab).catch(() => null);
   if (room && BigInt(room.remaining) < checkPrice()) {
     watch.deepPending = why;
-    watch.lastDecision = `Scan saw ${why}. A deep check would pass today's cap (${showUsdc(room.remaining)} USDC left), so it waits for tomorrow.`;
+    watch.lastDecision = `Scan saw ${why}. A deep check would pass today's cap (${showUsdc(room.remaining)} USDT left), so it waits for tomorrow.`;
     tab.log.unshift({ at: new Date().toISOString(), kind: "deferred", depth: "deep", subject, auto, note: watch.lastDecision });
     await saveTab(tab);
     if (tab.telegramChatId) {
@@ -212,7 +212,7 @@ function incidentText(subject: string, before: Watch["last"], r: Report, why: st
   // What this incident cost: today's scan for this subject plus the deep check
   const today = tab.log.filter((l) => l.kind === "check" && l.subject === subject && Date.now() - Date.parse(l.at) < 3_600_000 && l.amount);
   const cost = today.reduce((a, l) => a + BigInt(l.amount!), 0n);
-  if (cost > 0n) lines.push("", `<b>Cost</b>: ${showUsdc(cost)} USDC from your tab`);
+  if (cost > 0n) lines.push("", `<b>Cost</b>: ${showUsdc(cost)} USDT from your tab`);
   const txs = today.map((l) => l.tx).filter(Boolean) as string[];
   if (txs.length) lines.push(...txs.map((t) => `https://celoscan.io/tx/${t}`));
   return lines.join("\n");

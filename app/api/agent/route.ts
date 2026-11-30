@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CELO_USDC, showUsdc } from "@/lib/config";
+import { TAB_TOKEN, showUsdc } from "@/lib/config";
 import { agentAccount, sessionSigner } from "@/lib/server/agent";
 import { checkPrice, isMock, payMode } from "@/lib/server/scout";
 import { appCodes } from "@/lib/server/attribution";
@@ -16,7 +16,7 @@ export async function GET() {
       sessionAddress: zero,
       agentAddress: zero,
       checkPrice: showUsdc(checkPrice()),
-      token: CELO_USDC,
+      token: TAB_TOKEN,
       payMode: payMode(),
       appCodes: appCodes(),
       mock: true,
@@ -29,7 +29,7 @@ export async function GET() {
       sessionAddress: signer.address,
       agentAddress: agentAccount().address,
       checkPrice: showUsdc(checkPrice()),
-      token: CELO_USDC,
+      token: TAB_TOKEN,
       payMode: payMode(),
       appCodes: appCodes(),
       mock: isMock(),

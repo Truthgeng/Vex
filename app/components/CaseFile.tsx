@@ -49,7 +49,7 @@ export default function CaseFile() {
           <div className="meter">
             <small>Today&apos;s tab</small>
             <div className="bar"><i style={{ width: `${(spent / 1) * 100}%` }} /></div>
-            <div className="num">{spent.toFixed(2)} / 1.00 USDC</div>
+            <div className="num">{spent.toFixed(2)} / 1.00 USDT</div>
           </div>
         </div>
 
@@ -86,7 +86,7 @@ export default function CaseFile() {
         </div>
         <div>
           <b>Vex · @pumpcoin now looks farmed</b>
-          <p>The deployer cut its holding from 9.5% to 1.2% of supply. Paid 0.06 USDC from your tab.</p>
+          <p>The deployer cut its holding from 9.5% to 1.2% of supply. Paid 0.06 USDT from your tab.</p>
         </div>
       </div>
       <p className="case-caption">Sample case. Live checks read real X posts and Celo or Ethereum holders.</p>

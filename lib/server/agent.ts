@@ -11,7 +11,7 @@ import { attributionCode, appCodes } from "./attribution";
  * - AGENT_PRIVATE_KEY: the agent's own wallet. Receives each check's fee from
  *   a user's tab, pays the data services, owns the ERC-8004 identity.
  * - AGENT_SESSION_KEY: the key users grant their Altana tab to. It can never
- *   hold money. It can only move USDC out of a user's wallet within the cap,
+ *   hold money. It can only move USDT out of a user's wallet within the cap,
  *   allowlist and expiry the user set onchain.
  */
 
