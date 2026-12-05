@@ -843,8 +843,8 @@ function XAccount({ x }: { x: XHealth }) {
       <div className="stats">
         {x.followers !== undefined && <div><b>{compact(x.followers)}</b><span>followers</span></div>}
         {age !== undefined && <div><b>{age >= 730 ? `${Math.floor(age / 365)} yrs` : age >= 365 ? "1 yr" : `${age} days`}</b><span>account age</span></div>}
-        {x.usernameChanges !== undefined && <div className={tone(x.usernameChanges >= 2, x.usernameChanges === 0)}><b>{x.usernameChanges}</b><span>username changes</span></div>}
-        {x.posts && <div className={tone(x.posts.likesPerThousandFollowers !== undefined && (x.followers ?? 0) >= 5000 && x.posts.likesPerThousandFollowers < 1, false)}><b>{compact(x.posts.avgLikes)}</b><span>likes a post</span></div>}
+        {x.usernameChanges !== undefined && <div className={tone(x.usernameChanges >= 2 && recentRename(x), x.usernameChanges === 0)}><b>{x.usernameChanges}</b><span>{x.lastUsernameChange ? `username changes, last ${new Date(x.lastUsernameChange).toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : "username changes"}</span></div>}
+        {x.posts && <div className={tone(x.posts.likesPerThousandFollowers !== undefined && (x.followers ?? 0) >= 5000 && x.posts.likesPerThousandFollowers < lowEngagement(x.followers ?? 0), false)}><b>{compact(x.posts.avgLikes)}</b><span>likes a post</span></div>}
         {sus !== undefined && <div className={tone(sus >= 0.5, sus <= 0.15)}><b>{pct1(sus)}</b><span>followers look bought</span></div>}
         {x.basedIn && <div><b className="small">{x.basedIn}</b><span>based in, per X</span></div>}
       </div>
@@ -856,6 +856,10 @@ function XAccount({ x }: { x: XHealth }) {
     </section>
   );
 }
+
+const recentRename = (x: XHealth) => !!x.lastUsernameChange && Date.now() - Date.parse(x.lastUsernameChange) < 365 * 86_400_000;
+/** Same bar as the server's verdict: likes per 1,000 followers, lower for big accounts. */
+const lowEngagement = (followers: number) => (followers >= 100_000 ? 0.1 : followers >= 20_000 ? 0.5 : 1);
 
 const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n.toLocaleString("en-US"));
 

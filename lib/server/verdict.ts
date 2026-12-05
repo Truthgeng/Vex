@@ -4,6 +4,9 @@ import type { ChainSignals, InsiderSignals, SocialSignals, Verdict, XHealth } fr
  * Fixed rules, so the same project always gets the same score. Starts at 100
  * and takes points off for each farming sign. Each rule says why in plain words.
  */
+/** Likes per 1,000 followers below which an audience barely engages, by account size. */
+export const lowEngagement = (followers: number) => (followers >= 100_000 ? 0.1 : followers >= 20_000 ? 0.5 : 1);
+
 export function judge(
   social: SocialSignals | null | undefined,
   chain: ChainSignals | null | undefined,
@@ -53,8 +56,12 @@ export function judge(
   if (xh) {
     if (xh.usernameChanges !== undefined) {
       evidence++;
-      if (xh.usernameChanges >= 2) hit(15, `@${xh.handle} has changed its username ${xh.usernameChanges} times, a common sign of a recycled account.`);
-      else if (xh.usernameChanges === 1) reasons.push(`@${xh.handle} changed its username once${xh.lastUsernameChange ? `, last on ${new Date(xh.lastUsernameChange).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.`);
+      // A rename is only a warning when it is recent; old rebrands are normal for established projects
+      const last = xh.lastUsernameChange ? Date.parse(xh.lastUsernameChange) : NaN;
+      const recent = !Number.isNaN(last) && Date.now() - last < 365 * 86_400_000;
+      const when = Number.isNaN(last) ? "" : `, last on ${new Date(last).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
+      if (xh.usernameChanges >= 2 && recent) hit(15, `@${xh.handle} has changed its username ${xh.usernameChanges} times${when}, a common sign of a recycled account.`);
+      else if (xh.usernameChanges >= 1) reasons.push(`@${xh.handle} has changed its username ${xh.usernameChanges === 1 ? "once" : `${xh.usernameChanges} times`}${when}${recent ? "" : Number.isNaN(last) ? "" : ", not recently"}.`);
     }
     const fs = xh.followerSample;
     if (fs && fs.size >= 10) {
@@ -66,7 +73,8 @@ export function judge(
     const ps = xh.posts;
     if (ps && xh.followers && xh.followers >= 5000 && ps.likesPerThousandFollowers !== undefined) {
       evidence++;
-      if (ps.likesPerThousandFollowers < 1) hit(10, `${xh.followers.toLocaleString("en-US")} followers but about ${ps.avgLikes} likes a post, so the audience barely engages.`);
+      // Engagement falls as accounts grow, so the bar drops for big ones
+      if (ps.likesPerThousandFollowers < lowEngagement(xh.followers)) hit(10, `${xh.followers.toLocaleString("en-US")} followers but about ${ps.avgLikes} likes a post, so the audience barely engages.`);
     }
   }
 

@@ -34,8 +34,15 @@ test("reads About this account fields loosely", () => {
 
 test("recycled account and bought followers lower the score", () => {
   const clean = judge(null, null, { xhealth: { handle: "p", usernameChanges: 0, followers: 9000, posts: { count: 10, avgLikes: 120, likesPerThousandFollowers: 13 }, followerSample: { size: 40, tiny: 2, fresh: 1, noAvatar: 1, empty: 1, suspicious: 1 } } });
-  const bad = judge(null, null, { xhealth: { handle: "p", usernameChanges: 3, followers: 50000, posts: { count: 10, avgLikes: 12, likesPerThousandFollowers: 0.24 }, followerSample: { size: 40, tiny: 30, fresh: 25, noAvatar: 20, empty: 18, suspicious: 28 } } });
+  const bad = judge(null, null, { xhealth: { handle: "p", usernameChanges: 3, lastUsernameChange: new Date(Date.now() - 30 * 86_400_000).toISOString(), followers: 50000, posts: { count: 10, avgLikes: 12, likesPerThousandFollowers: 0.24 }, followerSample: { size: 40, tiny: 30, fresh: 25, noAvatar: 20, empty: 18, suspicious: 28 } } });
   assert.ok(bad.score < clean.score);
   assert.ok(bad.reasons.some((r) => r.includes("changed its username 3 times")));
   assert.ok(bad.reasons.some((r) => r.includes("look bought")));
+});
+
+test("old rebrands and a big account's normal engagement are not held against it", () => {
+  const big = judge(null, null, { xhealth: { handle: "celo", usernameChanges: 6, lastUsernameChange: "2021-03-01T00:00:00Z", followers: 502000, posts: { count: 10, avgLikes: 69, likesPerThousandFollowers: 0.14 }, followerSample: { size: 40, tiny: 6, fresh: 4, noAvatar: 3, empty: 2, suspicious: 6 } } });
+  assert.ok(!big.reasons.some((r) => r.includes("recycled")));
+  assert.ok(!big.reasons.some((r) => r.includes("barely engages")));
+  assert.ok(big.reasons.some((r) => r.includes("not recently")));
 });
