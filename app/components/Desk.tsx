@@ -175,19 +175,28 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
     setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
   }, "Wallet ready");
 
-  const unlock = () => run("Unlocking with your passkey", async () => {
-    // A wallet made on this browser unlocks from its saved passkey details, even before its first transaction
-    const saved = savedPasskeys();
-    const mine = saved.find((p) => wallet && p.wallet.toLowerCase() === wallet.toLowerCase()) ?? (!wallet ? saved[0] : undefined);
-    if (mine) {
-      setWallet(mine.wallet); setSigner(signerFromPasskey(mine.credential)); keep(K.wallet, mine.wallet);
-      return;
-    }
-    // Works whether or not the wallet's key is on Celo yet: two passkey prompts rebuild it
+  // "I already have one": always asks which passkey, so any Vex wallet on this device can be picked
+  const pickWallet = () => run("Opening your passkey", async () => {
+    // Two prompts rebuild the passkey, whether or not the wallet's key is on Celo yet
     const w = await rescuePasskey();
     savePasskey(w.wallet, w.credential);
+    setFunds(null); setBalance("");
     setWallet(w.wallet); setSigner(signerFromPasskey(w.credential)); keep(K.wallet, w.wallet);
+  }, "Wallet unlocked");
+
+  // "Unlock wallet" on the desk: the wallet is known, so its saved passkey details are enough
+  const unlock = () => run("Unlocking with your passkey", async () => {
+    const mine = savedPasskeys().find((p) => wallet && p.wallet.toLowerCase() === wallet.toLowerCase());
+    if (mine) { setSigner(signerFromPasskey(mine.credential)); return; }
+    const w = await rescuePasskey();
+    if (wallet && w.wallet.toLowerCase() !== wallet.toLowerCase()) throw new Error(`That passkey opens ${short(w.wallet)}, not this desk's wallet ${short(wallet)}. Try again and pick the other one.`);
+    savePasskey(w.wallet, w.credential);
+    setSigner(signerFromPasskey(w.credential));
   }, "Unlocked");
+
+  const switchWallet = () => {
+    setWallet(null); setSigner(null); setFunds(null); setBalance(""); keep(K.wallet, null);
+  };
 
   function tryDemo() {
     run("Opening a demo desk", async () => {
@@ -310,7 +319,7 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
         <Setup
           agent={agent} wallet={wallet} signer={signer} balance={balance} funds={funds} busy={!!busy}
           daily={daily} days={days} setDaily={setDaily} setDays={setDays} kind={kind} setKind={setKind}
-          onCreate={createWallet} onUnlock={unlock} onOpen={openTab}
+          onCreate={createWallet} onUnlock={pickWallet} onOpen={openTab} onSwitch={switchWallet}
         />
         <div className="wrap">{error && <p className="error">{error}</p>}</div>
         {toast}
@@ -485,7 +494,7 @@ function Setup(p: {
   agent: AgentInfo | null; wallet: string | null; signer: Signer | null; balance: string; funds: Funds | null; busy: boolean;
   daily: string; days: string; setDaily: (v: string) => void; setDays: (v: string) => void;
   kind: UserKind; setKind: (k: UserKind) => void;
-  onCreate: () => void; onUnlock: () => void; onOpen: () => void;
+  onCreate: () => void; onUnlock: () => void; onOpen: () => void; onSwitch: () => void;
 }) {
   const hasWallet = !!p.wallet && !!p.signer;
   const funded = hasWallet && Number(p.balance) > 0;
@@ -502,7 +511,9 @@ function Setup(p: {
             <span className="n">{stage > 1 ? "✓" : "1"}</span>
             <div>
               <h3>Make your wallet</h3>
-              <p>{hasWallet ? <>Wallet <span className="mono">{short(p.wallet!)}</span> is ready.</> : "Face ID or Touch ID. No seed phrase, no extension."}</p>
+              <p>{hasWallet
+                ? <>Wallet <span className="mono">{short(p.wallet!)}</span> is ready. <button className="link-btn" onClick={p.onSwitch} disabled={p.busy}>Use a different wallet</button></>
+                : "Face ID or Touch ID. No seed phrase, no extension."}</p>
               {stage === 1 && (
                 <div className="body row">
                   <button className="btn btn-paper" onClick={p.onCreate} disabled={p.busy || p.agent?.mock}>Create wallet</button>
