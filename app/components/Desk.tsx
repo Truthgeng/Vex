@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient, CELO, serializeSession, signerFromPasskey, type PasskeyCredential, type Signer } from "@altananetwork/sdk";
 import { encodeFunctionData, erc20Abi, isAddress } from "viem";
 import { rescuePasskey } from "@/lib/client/passkeyRescue";
@@ -149,9 +149,9 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
 
   // CELO for Altana's one-time key setup, read on the server
   useEffect(() => {
-    if (!wallet || demo || tab) return;
+    if (!wallet || demo) return;
     fetch(`/api/wallet?address=${wallet}`).then((r) => (r.ok ? r.json() : null)).then(setFunds).catch(() => setFunds(null));
-  }, [wallet, demo, tab, busy, tick]);
+  }, [wallet, demo, busy, tick]);
 
   useEffect(() => {
     if (!tab || demo || agent?.mock) { setRoom(null); return; }
@@ -193,6 +193,12 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
     savePasskey(w.wallet, w.credential);
     setSigner(signerFromPasskey(w.credential));
   }, "Unlocked");
+
+  // Leaving the desk for another wallet: its tab stays on the server, under its own wallet
+  const closeDeskForSwitch = () => {
+    setTab(null); setToken(null); keep(K.token, null); setSel(null);
+    setWallet(null); setSigner(null); setFunds(null); setBalance(""); keep(K.wallet, null);
+  };
 
   const switchWallet = () => {
     setWallet(null); setSigner(null); setFunds(null); setBalance(""); keep(K.wallet, null);
@@ -332,7 +338,7 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
       {demo && <DemoBand />}
       <div className="desk-bar">
         <div className="wrap">
-          <div className="chip"><span className="celo-dot" /> <span className="mono">{short(wallet!)}</span> <b>{demo ? "5.00" : balance || "…"} USDT</b></div>
+          <WalletMenu wallet={wallet!} usdt={demo ? "5.00" : balance} celo={demo ? undefined : funds?.celo} demo={demo} busy={!!busy} onSwitch={demo ? undefined : () => { closeDeskForSwitch(); }} />
           <span className="chip-sep" />
           <div className="chip">Today <div className="tiny-bar"><i style={{ width: `${capUnits ? Math.min(100, (Number(spent) / Number(capUnits)) * 100) : 0}%` }} /></div> <b>{showUsdc(spent)} / {showUsdc(capUnits)}</b>{room && <span className="faint">from Celo</span>}</div>
           <span className="chip-sep" />
@@ -470,6 +476,69 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
 
 /* ---------------- Setup ---------------- */
 
+/** The address as a button: opens the full address, copy, balances, Celoscan and switching. */
+function WalletMenu(p: { wallet: string; usdt: string; celo?: string; demo?: boolean; busy: boolean; onSwitch?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // Fixed position from the button, so the desk bar's scrolling can't clip it
+  const place = useCallback(() => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const width = 320;
+    setPos({ top: r.bottom + 8, left: Math.max(12, Math.min(r.left, window.innerWidth - width - 12)) });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    place();
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent) { if (e.key === "Escape") setOpen(false); return; }
+      const t = e.target as Node;
+      if (!panel.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, place]);
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(p.wallet); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* clipboard blocked */ }
+  };
+
+  return (
+    <>
+      <button ref={btn} className={`wallet-btn ${open ? "on" : ""}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog">
+        <span className="celo-dot" /> <span className="mono">{short(p.wallet)}</span> <b>{p.usdt || "…"} USDT</b>
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" /></svg>
+      </button>
+      {open && pos && (
+        <div ref={panel} className="wallet-pop" role="dialog" aria-label="Your wallet" style={{ top: pos.top, left: pos.left }}>
+          <small>{p.demo ? "Demo wallet, sample only" : "Your wallet on Celo"}</small>
+          <p className="mono wallet-addr">{p.wallet}</p>
+          <button className="btn btn-paper btn-sm wallet-copy" onClick={copy}>{copied ? <><Check /> Copied</> : "Copy address"}</button>
+          <div className="wallet-bal">
+            <div><small>USDT</small><b>{p.usdt || "…"}</b></div>
+            <div><small>CELO</small><b>{p.celo !== undefined ? Number(p.celo).toFixed(2) : p.demo ? "n/a" : "…"}</b></div>
+          </div>
+          {!p.demo && <a className="wallet-link" href={`https://celoscan.io/address/${p.wallet}`} target="_blank" rel="noreferrer">View on Celoscan</a>}
+          {p.onSwitch && <button className="wallet-link" onClick={() => { setOpen(false); p.onSwitch!(); }} disabled={p.busy}>Use a different wallet</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Sits on top of every demo screen, so nobody mistakes it for the real desk. */
 function DemoBand() {
   return (
@@ -512,7 +581,7 @@ function Setup(p: {
             <div>
               <h3>Make your wallet</h3>
               <p>{hasWallet
-                ? <>Wallet <span className="mono">{short(p.wallet!)}</span> is ready. <button className="link-btn" onClick={p.onSwitch} disabled={p.busy}>Use a different wallet</button></>
+                ? <>Your wallet is ready. <span className="inline-menu"><WalletMenu wallet={p.wallet!} usdt={p.balance} celo={p.funds?.celo} busy={p.busy} onSwitch={p.onSwitch} /></span></>
                 : "Face ID or Touch ID. No seed phrase, no extension."}</p>
               {stage === 1 && (
                 <div className="body row">

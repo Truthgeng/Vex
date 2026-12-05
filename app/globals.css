@@ -422,3 +422,23 @@ select.input { appearance: none; padding-right: 28px; background-image: linear-g
 
 .link-btn { background: none; border: 0; padding: 0; margin-left: 6px; font: inherit; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link-btn:disabled { opacity: .5; cursor: default; }
+
+/* Wallet menu: the address opens the full address, copy, balances and switching */
+.wallet-btn { display: inline-flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; background: none; border: 1px solid var(--line-2); border-radius: 999px; padding: 5px 12px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .2s var(--ease), background .2s var(--ease); }
+.wallet-btn b { color: var(--paper); font-weight: 550; }
+.wallet-btn svg { color: var(--faint); transition: transform .2s var(--ease); }
+.wallet-btn:hover, .wallet-btn.on { border-color: rgba(237, 234, 227, 0.32); background: var(--ink-3); }
+.wallet-btn.on svg { transform: rotate(180deg); }
+.wallet-pop { position: fixed; z-index: 80; width: 320px; max-width: calc(100vw - 24px); background: var(--ink-2); border: 1px solid var(--line-2); border-radius: var(--r); padding: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: pop .18s var(--ease); }
+.wallet-pop small { display: block; font-size: 11.5px; color: var(--faint); margin-bottom: 6px; }
+.wallet-addr { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; word-break: break-all; color: var(--paper); }
+.wallet-copy { width: 100%; justify-content: center; gap: 6px; }
+.wallet-bal { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 10px; }
+.wallet-bal > div { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.wallet-bal b { font: 400 22px/1.1 var(--serif); }
+.wallet-link { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 0 2px; margin-top: 6px; color: var(--paper); font: inherit; font-size: 13.5px; text-decoration: none; cursor: pointer; }
+.wallet-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wallet-link:disabled { opacity: .5; cursor: default; }
+.inline-menu { display: inline-block; vertical-align: middle; margin-left: 6px; }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wallet-pop { animation: none; } .wallet-btn svg { transition: none; } }
