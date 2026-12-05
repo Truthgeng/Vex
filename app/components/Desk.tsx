@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, CELO, serializeSession, signerFromPasskey, type PasskeyCredential, type Signer } from "@altananetwork/sdk";
 import { encodeFunctionData, erc20Abi, isAddress } from "viem";
+import { rescuePasskey } from "@/lib/client/passkeyRescue";
 import { TAB_TOKEN, CELO_CHAIN_ID, TAB_CALLS, usdc, showUsdc } from "@/lib/config";
 import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch, UserKind } from "@/lib/types";
 
@@ -182,15 +183,10 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
       setWallet(mine.wallet); setSigner(signerFromPasskey(mine.credential)); keep(K.wallet, mine.wallet);
       return;
     }
-    try {
-      const w = await client.recoverFromPasskey({ chainId: CELO_CHAIN_ID });
-      savePasskey(w.address, (w.signer as { credential?: PasskeyCredential }).credential);
-      setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
-    } catch (e) {
-      const m = (e as Error).message.match(/resolves to wallet (0x[0-9a-fA-F]{40})/);
-      if (m) throw new Error(`That passkey belongs to wallet ${short(m[1])}, which has never sent a transaction, so it can't be found on Celo. Try again and pick a different Vex passkey, or create a new wallet.`);
-      throw e;
-    }
+    // Works whether or not the wallet's key is on Celo yet: two passkey prompts rebuild it
+    const w = await rescuePasskey();
+    savePasskey(w.wallet, w.credential);
+    setWallet(w.wallet); setSigner(signerFromPasskey(w.credential)); keep(K.wallet, w.wallet);
   }, "Unlocked");
 
   function tryDemo() {
