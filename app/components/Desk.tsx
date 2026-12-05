@@ -52,6 +52,7 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
   const [tab, setTab] = useState<TabState | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [balance, setBalance] = useState("");
+  const [funds, setFunds] = useState<Funds | null>(null);
   const [room, setRoom] = useState<Allowance | null>(null);
   const [busy, setBusy] = useState("");
   const [done, setDone] = useState("");
@@ -131,6 +132,12 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
       .then((b) => setBalance((b.tokens?.[0] as { display?: string } | undefined)?.display ?? "0"))
       .catch(() => setBalance("?"));
   }, [wallet, demo, client, busy, tick]);
+
+  // CELO for Altana's one-time key setup, read on the server
+  useEffect(() => {
+    if (!wallet || demo || tab) return;
+    fetch(`/api/wallet?address=${wallet}`).then((r) => (r.ok ? r.json() : null)).then(setFunds).catch(() => setFunds(null));
+  }, [wallet, demo, tab, busy, tick]);
 
   useEffect(() => {
     if (!tab || demo || agent?.mock) { setRoom(null); return; }
@@ -275,7 +282,7 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
     return (
       <>
         <Setup
-          agent={agent} wallet={wallet} signer={signer} balance={balance} busy={!!busy}
+          agent={agent} wallet={wallet} signer={signer} balance={balance} funds={funds} busy={!!busy}
           daily={daily} days={days} setDaily={setDaily} setDays={setDays} kind={kind} setKind={setKind}
           onCreate={createWallet} onUnlock={unlock} onOpen={openTab}
         />
@@ -441,13 +448,15 @@ function DemoBand() {
   );
 }
 
+type Funds = { address: string; celo: string; usdt: string; setupFeeCelo: string; firstTabCelo: string; coversFirstTab: boolean };
+
 const KINDS: { id: UserKind; name: string; line: string }[] = [
   { id: "personal", name: "Personal", line: "A KOL or trader watching the projects I promote" },
   { id: "project", name: "Project", line: "A team watching its own token and who talks about it" },
 ];
 
 function Setup(p: {
-  agent: AgentInfo | null; wallet: string | null; signer: Signer | null; balance: string; busy: boolean;
+  agent: AgentInfo | null; wallet: string | null; signer: Signer | null; balance: string; funds: Funds | null; busy: boolean;
   daily: string; days: string; setDaily: (v: string) => void; setDays: (v: string) => void;
   kind: UserKind; setKind: (k: UserKind) => void;
   onCreate: () => void; onUnlock: () => void; onOpen: () => void;
@@ -480,13 +489,13 @@ function Setup(p: {
             <span className="n">{stage > 2 ? "✓" : "2"}</span>
             <div>
               <h3>Add a few dollars of USDT on Celo</h3>
-              <p>{funded ? `${p.balance} USDT in the wallet.` : "Send USDT on Celo from any wallet or exchange, plus a little CELO for the one-time setup fee."}</p>
+              <p>{funded ? `${p.balance} USDT in the wallet.` : `Send about 1 USDT on Celo for the checks, plus ${p.funds ? `about ${Math.ceil(Number(p.funds.firstTabCelo))}` : "some"} CELO for Altana's one-time key setup. Any wallet or exchange works.`}</p>
               {stage === 2 && (
                 <div className="body">
                   <p className="mono" style={{ wordBreak: "break-all", marginBottom: 12 }}>{p.wallet}</p>
                   <div className="row">
                     <button className="btn btn-paper btn-sm" onClick={() => navigator.clipboard?.writeText(p.wallet!)}>Copy address</button>
-                    <span className="note" style={{ alignSelf: "center" }}>Balance: {p.balance || "checking…"} USDT. This page updates when it lands.</span>
+                    <span className="note" style={{ alignSelf: "center" }}>Balance: {p.balance || "checking…"} USDT{p.funds ? `, ${Number(p.funds.celo).toFixed(2)} CELO` : ""}. This page updates when it lands.</span>
                   </div>
                 </div>
               )}
@@ -499,6 +508,12 @@ function Setup(p: {
               <p>Vex can move USDT only, up to your daily cap, until the date you set. Altana enforces it on Celo.</p>
               {stage === 3 && (
                 <div className="body">
+                  {p.funds && !p.funds.coversFirstTab && (
+                    <p className="warn">
+                      Altana registers Vex&apos;s key on Celo before the tab opens. For a new wallet that costs about {Math.ceil(Number(p.funds.firstTabCelo))} CELO, once.
+                      Your wallet has {Number(p.funds.celo).toFixed(2)} CELO, so add about {Math.max(1, Math.ceil(Number(p.funds.firstTabCelo) + 0.5 - Number(p.funds.celo)))} CELO on Celo first.
+                    </p>
+                  )}
                   <div className="who-pick" role="radiogroup" aria-label="Who is this desk for">
                     {KINDS.map((k) => (
                       <button key={k.id} role="radio" aria-checked={p.kind === k.id} className={`who-opt ${p.kind === k.id ? "on" : ""}`} onClick={() => p.setKind(k.id)}>

@@ -16,7 +16,7 @@ export async function setupFeeWei(): Promise<bigint> {
   return (fee * 110n) / 100n;
 }
 
-/** What a wallet holds on Celo, and whether it covers the setup fee. */
+/** What a wallet holds on Celo, and whether it covers the first tab's setup. */
 export async function walletFunds(address: `0x${string}`) {
   const pc = publicClient();
   const [celo, usdt, fee] = await Promise.all([
@@ -29,6 +29,8 @@ export async function walletFunds(address: `0x${string}`) {
     celo: formatEther(celo),
     usdt: formatUnits(usdt, 6),
     setupFeeCelo: formatEther(fee),
-    coversSetup: celo >= fee + 10n ** 17n,
+    // A new wallet's first tab registers two keys (its passkey and Vex's session key), so it pays twice
+    firstTabCelo: formatEther(fee * 2n),
+    coversFirstTab: celo >= fee * 2n + 10n ** 17n,
   };
 }
