@@ -10,6 +10,7 @@ const DAY = 86_400_000;
 /** TikHub X tools on the gateway, used when its X search is switched off. */
 const X_USER_POSTS = "/v1/social/x/tools/tikhub-api-v1-twitter-web-fetch-user-post-tweet";
 const X_REPLIES = "/v1/social/x/tools/tikhub-api-v1-twitter-web-fetch-latest-post-comments";
+const X_REPLIES_2 = "/v1/social/x/tools/tikhub-api-v1-twitter-web-fetch-post-comments";
 const MAX_TOOL = () => process.env.MAX_X_TOOL || "0.01";
 
 /** Where the X data came from: a search for posts tagging the project, or replies under its own posts. */
@@ -40,10 +41,26 @@ async function repliesTo(handle: string, pay: Payer, deep: boolean): Promise<Pos
     .sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1))
     .slice(0, deep ? 3 : 1);
   if (!own.length) return [];
-  const pages = await Promise.all(own.map((p) => pay("x-replies", X_REPLIES, { queryParams: { tweet_id: p.id } }, MAX_TOOL())));
+  const pages = await Promise.allSettled(own.map((p) => replies(p.id, pay)));
+  const ok = pages.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (!ok.length) throw (pages[0] as PromiseRejectedResult).reason;
   const byId = new Map<string, Post>();
-  for (const p of pages.flatMap(readPosts)) if (p.author !== h) byId.set(p.id, p);
+  for (const p of ok.flatMap(readPosts)) if (p.author !== h) byId.set(p.id, p);
   return [...byId.values()];
+}
+
+/**
+ * Replies to one post. Two TikHub tools do this on the gateway; when the first
+ * fails on the provider's side the gateway says the payment did not settle,
+ * so trying the second costs nothing extra.
+ */
+async function replies(tweetId: string, pay: Payer): Promise<unknown> {
+  try {
+    return await pay("x-replies", X_REPLIES, { queryParams: { tweet_id: tweetId } }, MAX_TOOL());
+  } catch (e) {
+    if (!/"paymentSettled":false/.test((e as Error).message)) throw e;
+    return pay("x-replies", X_REPLIES_2, { queryParams: { tweet_id: tweetId } }, MAX_TOOL());
+  }
 }
 
 async function searchTagging(handle: string, pay: Payer, deep: boolean): Promise<Post[]> {
