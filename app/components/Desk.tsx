@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, CELO, serializeSession, type Signer } from "@altananetwork/sdk";
 import { encodeFunctionData, erc20Abi, isAddress } from "viem";
 import { TAB_TOKEN, CELO_CHAIN_ID, TAB_CALLS, usdc, showUsdc } from "@/lib/config";
-import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch } from "@/lib/types";
+import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch, UserKind } from "@/lib/types";
 
 type AgentInfo = {
   sessionPublicKey: `0x${string}`;
@@ -54,6 +54,7 @@ export default function Desk() {
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
   const [daily, setDaily] = useState("1");
+  const [kind, setKind] = useState<UserKind>("personal");
   const [days, setDays] = useState("7");
   const [add, setAdd] = useState({ handle: "", contract: "", chain: "celo" as Chain });
   const [once, setOnce] = useState<Report | null>(null);
@@ -155,7 +156,7 @@ export default function Desk() {
     run("Opening a demo desk", async () => {
       const bytes = crypto.getRandomValues(new Uint8Array(20));
       const addr = `0x${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
-      const res = await fetch("/api/tab", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ demoWallet: addr }) });
+      const res = await fetch("/api/tab", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ demoWallet: addr, kind }) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
       setWallet(addr); setToken(body.ownerToken); setTab(body.tab); setDemo(true);
@@ -185,7 +186,7 @@ export default function Desk() {
     const stored = serializeSession(session);
     let body: { ownerToken: string; tab: TabState } | null = null;
     for (let i = 0; i < 6 && !body; i++) {
-      const res = await fetch("/api/tab", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: stored, ownerToken: token }) });
+      const res = await fetch("/api/tab", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: stored, ownerToken: token, kind }) });
       const b = await res.json();
       if (res.ok) body = b;
       else if (res.status === 409 && b.error?.includes("onchain")) await new Promise((r) => setTimeout(r, 3000));
@@ -194,6 +195,10 @@ export default function Desk() {
     if (!body) throw new Error("The tab is open onchain but Vex couldn't see it yet. Refresh in a minute.");
     setToken(body.ownerToken); setTab(body.tab); keep(K.token, body.ownerToken);
   }, "Tab open");
+
+  const switchKind = (k: UserKind) => run("Switching", async () => {
+    setTab(await api("/api/tab", { method: "PATCH", body: JSON.stringify({ kind: k }) }));
+  });
 
   const closeTab = () => run("Closing your tab", async () => {
     if (!demo) {
@@ -255,7 +260,7 @@ export default function Desk() {
       <>
         <Setup
           agent={agent} wallet={wallet} signer={signer} balance={balance} busy={!!busy}
-          daily={daily} days={days} setDaily={setDaily} setDays={setDays}
+          daily={daily} days={days} setDaily={setDaily} setDays={setDays} kind={kind} setKind={setKind}
           onCreate={createWallet} onUnlock={unlock} onOpen={openTab} onDemo={tryDemo}
         />
         <div className="wrap">{error && <p className="error">{error}</p>}</div>
@@ -279,6 +284,14 @@ export default function Desk() {
             Alerts{" "}
             {tab!.telegram.linked ? <b>Telegram linked</b> : tab!.telegram.link ? <a className="link" href={tab!.telegram.link} target="_blank" rel="noreferrer">Link Telegram</a> : <span className="faint">off</span>}
           </div>
+          <span className="chip-sep" />
+          <div className="chip">
+            <div className="seg" role="radiogroup" aria-label="Account type">
+              {KINDS.map((k) => (
+                <button key={k.id} role="radio" aria-checked={tab!.kind === k.id} className={tab!.kind === k.id ? "on" : ""} onClick={() => tab!.kind !== k.id && switchKind(k.id)} disabled={!!busy}>{k.name}</button>
+              ))}
+            </div>
+          </div>
           {locked && <><span className="chip-sep" /><button className="btn btn-line btn-sm" onClick={unlock} disabled={!!busy}>Unlock wallet</button></>}
         </div>
       </div>
@@ -287,9 +300,11 @@ export default function Desk() {
         <div className={`desk-grid ${open ? "open" : ""}`}>
           <aside className="rail">
             <h2>Watchlist</h2>
-            <p className="hint">Vex scans each one daily and buys a deep check only when something moves.</p>
+            <p className="hint">{tab!.kind === "project"
+              ? "Your project, and any you partner with. Vex scans each one daily and buys a deep check only when something moves."
+              : "The projects you promote. Vex scans each one daily and buys a deep check only when something moves."}</p>
             <div className="add">
-              <label className="field"><span>X handle</span><input className="input" value={add.handle} onChange={(e) => setAdd({ ...add, handle: e.target.value })} placeholder="@project" /></label>
+              <label className="field"><span>X handle</span><input className="input" value={add.handle} onChange={(e) => setAdd({ ...add, handle: e.target.value })} placeholder={tab!.kind === "project" ? "@yourproject" : "@project"} /></label>
               <div className="row">
                 <label className="field" style={{ flex: 2 }}><span>Token contract, optional</span><input className="input mono" value={add.contract} onChange={(e) => setAdd({ ...add, contract: e.target.value })} placeholder="0x…" /></label>
                 <label className="field"><span>Chain</span>
@@ -333,10 +348,10 @@ export default function Desk() {
             </div>
 
             {view === "dossier" && (
-              once ? <Dossier report={once} title={once.subject} onceOnly busy={!!busy} />
+              once ? <Dossier report={once} title={once.subject} onceOnly busy={!!busy} mine={tab!.kind === "project"} />
                 : watch ? (
                   <Dossier
-                    watch={watch} report={watch.lastReport} title={nameOf(watch)} busy={!!busy}
+                    watch={watch} report={watch.lastReport} title={nameOf(watch)} busy={!!busy} mine={tab!.kind === "project"}
                     log={tab!.log.filter((l) => l.subject.startsWith(nameOf(watch)))}
                     onDecide={() => runWatch(watch, "decide")} onDeep={() => runWatch(watch, "deep")} onRemove={() => removeWatch(watch)}
                   />
@@ -397,9 +412,15 @@ export default function Desk() {
 
 /* ---------------- Setup ---------------- */
 
+const KINDS: { id: UserKind; name: string; line: string }[] = [
+  { id: "personal", name: "Personal", line: "A KOL or trader watching the projects I promote" },
+  { id: "project", name: "Project", line: "A team watching its own token and who talks about it" },
+];
+
 function Setup(p: {
   agent: AgentInfo | null; wallet: string | null; signer: Signer | null; balance: string; busy: boolean;
   daily: string; days: string; setDaily: (v: string) => void; setDays: (v: string) => void;
+  kind: UserKind; setKind: (k: UserKind) => void;
   onCreate: () => void; onUnlock: () => void; onOpen: () => void; onDemo: () => void;
 }) {
   const hasWallet = !!p.wallet && !!p.signer;
@@ -449,6 +470,13 @@ function Setup(p: {
               <p>Vex can move USDT only, up to your daily cap, until the date you set. Altana enforces it on Celo.</p>
               {stage === 3 && (
                 <div className="body">
+                  <div className="who-pick" role="radiogroup" aria-label="Who is this desk for">
+                    {KINDS.map((k) => (
+                      <button key={k.id} role="radio" aria-checked={p.kind === k.id} className={`who-opt ${p.kind === k.id ? "on" : ""}`} onClick={() => p.setKind(k.id)}>
+                        <b>{k.name}</b><span>{k.line}</span>
+                      </button>
+                    ))}
+                  </div>
                   <div className="limits">
                     <label className="limit"><small>Daily cap, USDT</small><input inputMode="decimal" value={p.daily} onChange={(e) => p.setDaily(e.target.value)} /></label>
                     <label className="limit"><small>Days</small><input inputMode="numeric" value={p.days} onChange={(e) => p.setDays(e.target.value)} /></label>
@@ -473,7 +501,7 @@ function Setup(p: {
 /* ---------------- Dossier ---------------- */
 
 function Dossier(p: {
-  watch?: Watch; report?: Report | null; title: string; busy: boolean; onceOnly?: boolean; log?: LogEntry[];
+  watch?: Watch; report?: Report | null; title: string; busy: boolean; onceOnly?: boolean; log?: LogEntry[]; mine?: boolean;
   onDecide?: () => void; onDeep?: () => void; onRemove?: () => void;
 }) {
   const r = p.report;
@@ -523,7 +551,7 @@ function Dossier(p: {
             </section>
           )}
           {r.insiders && <Holders i={r.insiders} />}
-          {r.pushers?.length ? <Pushers list={r.pushers} /> : null}
+          {r.pushers?.length ? <Pushers list={r.pushers} mine={p.mine} /> : null}
           {r.social && (
             <section className="sec">
               <div className="sec-h"><h3>On X this week</h3><span>posts tagging it, not by it</span></div>
@@ -608,26 +636,43 @@ function Holders({ i }: { i: InsiderSignals }) {
   );
 }
 
-function Pushers({ list }: { list: Pusher[] }) {
+function Pushers({ list, mine }: { list: Pusher[]; mine?: boolean }) {
+  const personal = list.filter((p) => p.kind === "personal");
+  const inside = list.filter((p) => p.kind !== "personal");
+  const total = list.reduce((a, p) => a + p.posts, 0);
+  const insidePosts = inside.reduce((a, p) => a + p.posts, 0);
+  const row = (p: Pusher) => (
+    <tr key={p.author}>
+      <td>
+        <a href={`https://x.com/${p.author}`} target="_blank" rel="noreferrer">@{p.author}</a>
+        <div><span className={`who ${p.kind}`}>{p.kind === "personal" ? "personal" : p.kind === "team" ? `team · ${p.role ?? "member"}` : "official"}</span></div>
+      </td>
+      <td className="hide-sm">{p.posts}</td>
+      <td>{p.followers !== undefined ? p.followers.toLocaleString() : "?"}</td>
+      <td className="hide-sm">{p.ageDays !== undefined ? `${p.ageDays}d` : "?"}</td>
+      <td style={{ whiteSpace: "normal" }}>
+        {p.kind !== "personal" && !p.flags.length ? <span className="faint">{mine ? "your side" : "the project's own side"}</span>
+          : p.flags.length ? p.flags.map((f) => <span key={f} className="flag">{f}</span>) : <span className="faint">nothing odd</span>}
+        {p.alsoPushed.length >= 3 && <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>also pushed {p.alsoPushed.join(", ")}</div>}
+      </td>
+    </tr>
+  );
   return (
     <section className="sec">
-      <div className="sec-h"><h3>Who&apos;s pushing it</h3><span>flags are signals, not proof</span></div>
+      <div className="sec-h"><h3>{mine ? "Who\u2019s talking about you" : "Who\u2019s pushing it"}</h3><span>flags are signals, not proof</span></div>
+      {total > 0 && (
+        <div className="voices">
+          <div className="voices-bar" aria-hidden="true"><i style={{ width: `${Math.round(((total - insidePosts) / total) * 100)}%` }} /></div>
+          <p><b>{total - insidePosts}</b> posts from personal accounts · <b>{insidePosts}</b> from {mine ? "your team and official accounts" : "the project\u2019s team and official accounts"}</p>
+        </div>
+      )}
       <div style={{ overflowX: "auto" }}>
         <table className="tbl">
           <thead><tr><th>Account</th><th className="hide-sm">Posts</th><th>Followers</th><th className="hide-sm">Age</th><th>Worth a look</th></tr></thead>
           <tbody>
-            {list.slice(0, 8).map((p) => (
-              <tr key={p.author}>
-                <td><a href={`https://x.com/${p.author}`} target="_blank" rel="noreferrer">@{p.author}</a></td>
-                <td className="hide-sm">{p.posts}</td>
-                <td>{p.followers !== undefined ? p.followers.toLocaleString() : "?"}</td>
-                <td className="hide-sm">{p.ageDays !== undefined ? `${p.ageDays}d` : "?"}</td>
-                <td style={{ whiteSpace: "normal" }}>
-                  {p.flags.length ? p.flags.map((f) => <span key={f} className="flag">{f}</span>) : <span className="faint">nothing odd</span>}
-                  {p.alsoPushed.length >= 3 && <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>also pushed {p.alsoPushed.join(", ")}</div>}
-                </td>
-              </tr>
-            ))}
+            {personal.slice(0, 8).map(row)}
+            {inside.length > 0 && <tr className="tbl-sub"><td colSpan={5}>{mine ? "Your side" : "The project\u2019s own side"}</td></tr>}
+            {inside.slice(0, 4).map(row)}
           </tbody>
         </table>
       </div>

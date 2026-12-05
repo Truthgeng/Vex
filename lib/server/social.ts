@@ -44,6 +44,7 @@ export function readPosts(raw: unknown): Post[] {
         followers: toNum(user?.followers_count ?? user?.followers),
         joined: typeof user === "object" ? user?.created_at : undefined,
         likes: toNum(o.favorite_count ?? o.favorites ?? o.likes),
+        bio: typeof user === "object" && typeof (user?.description ?? user?.bio) === "string" ? (user.description ?? user.bio) : undefined,
       });
       return;
     }

@@ -100,7 +100,7 @@ export async function runWatch(tab: TabRecord, watch: Watch, auto: boolean): Pro
     await saveTab(tab);
     if (tab.telegramChatId) {
       const head = scan.insiders?.sold ? "🚨" : "👀";
-      await sendTelegram(tab.telegramChatId, `${head} <b>${esc(subject)}</b>: ${esc(why)}\nToday's cap is nearly used, so the deep check runs tomorrow.`);
+      await sendTelegram(tab.telegramChatId, `${head} <b>${esc(label(tab, subject))}</b>: ${esc(why)}\nToday's cap is nearly used, so the deep check runs tomorrow.`);
     }
     return scan;
   }
@@ -189,6 +189,9 @@ export function changeWorthAlerting(before: Watch["last"], now: NonNullable<Watc
   return null;
 }
 
+/** How an alert names the project: a team's own project reads as theirs. */
+const label = (tab: TabRecord, subject: string) => (tab.kind === "project" ? `Your project ${subject}` : subject);
+
 /**
  * The alert, written like an incident report: what changed, what made Vex
  * look closer, what it bought to confirm, what that cost, and the receipts.
@@ -196,18 +199,28 @@ export function changeWorthAlerting(before: Watch["last"], now: NonNullable<Watc
 function incidentText(subject: string, before: Watch["last"], r: Report, why: string, triggers: string[] | undefined, tab: TabRecord): string {
   const icon = r.verdict === "looks farmed" ? "🚩" : r.verdict === "mixed" ? "⚠️" : r.verdict === "looks real" ? "✅" : "•";
   if (!before) {
-    return [`${icon} <b>Now watching ${esc(subject)}</b>: ${esc(r.verdict)} (${r.score}/100)`, ...r.reasons.slice(0, 3).map((x) => `• ${esc(x)}`)].join("\n");
+    return [`${icon} <b>Now watching ${esc(label(tab, subject))}</b>: ${esc(r.verdict)} (${r.score}/100)`, ...r.reasons.slice(0, 3).map((x) => `• ${esc(x)}`)].join("\n");
   }
   const lines = [
-    `${icon} <b>${esc(subject)}</b>: ${esc(why)}`,
+    `${icon} <b>${esc(label(tab, subject))}</b>: ${esc(why)}`,
     `Now ${esc(r.verdict)} (${r.score}/100), was ${esc(before.verdict)} (${before.score}/100)`,
     "",
     "<b>Why</b>",
     ...r.reasons.slice(0, 3).map((x) => `• ${esc(x)}`),
   ];
   if (r.insiders?.moves.length) lines.push("", "<b>Insiders</b>", ...r.insiders.moves.map((m) => `• ${esc(m)}`));
-  const loud = (r.pushers ?? []).filter((p) => p.flags.length).slice(0, 3);
-  if (loud.length) lines.push("", "<b>Who's pushing it</b>", ...loud.map((p) => `• @${esc(p.author)}: ${esc(p.flags.join(", "))}`));
+  // Only personal accounts are promoters; the project's own side is summed up in one line
+  const loud = (r.pushers ?? []).filter((p) => p.kind === "personal" && p.flags.length).slice(0, 3);
+  const inside = (r.pushers ?? []).filter((p) => p.kind !== "personal");
+  if (loud.length || inside.length) {
+    lines.push("", tab.kind === "project" ? "<b>Who's talking about you</b>" : "<b>Who's pushing it</b>");
+    lines.push(...loud.map((p) => `• @${esc(p.author)}: ${esc(p.flags.join(", "))}`));
+    if (inside.length) {
+      const n = inside.reduce((a, p) => a + p.posts, 0);
+      const who = inside.slice(0, 3).map((p) => `@${esc(p.author)} (${esc(p.role ?? p.kind)})`).join(", ");
+      lines.push(`• Project and team accounts wrote ${n} of the posts: ${who}`);
+    }
+  }
   if (triggers?.length) lines.push("", "<b>What made Vex look closer</b>", `Today's scan: ${esc(triggers.join(", "))}`);
   // What this incident cost: today's scan for this subject plus the deep check
   const today = tab.log.filter((l) => l.kind === "check" && l.subject === subject && Date.now() - Date.parse(l.at) < 3_600_000 && l.amount);

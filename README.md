@@ -106,3 +106,10 @@ Altana SDK 1.2.0 tags every transaction it sends with ERC-8021. Vex passes `appC
 ## Still to confirm on mainnet
 
 - `fetchWithX402` with Celo's facilitator and the buy gateway for Celo USDT (only matters for direct mode).
+
+## Personal and project accounts
+
+Vex tells two kinds of accounts apart, on both sides.
+
+- **Who uses Vex.** At setup a user picks *Personal* (a KOL or trader watching the projects they promote) or *Project* (a team watching its own token). The desk and the Telegram alerts are worded for that ("Your project $X", "Who's talking about you"). It can be switched on the desk at any time.
+- **Who is posting.** Every account in "Who's pushing it" is labelled *personal*, *team* (its bio names the project's handle next to a role: founder, dev, ambassador...) or *official* (a handle built on the project's own, like @x_labs). Only personal accounts are scored as promoters or remembered as serial promoters. When 40% or more of the posts come from the project's own side, the score drops, because the hype is not independent.

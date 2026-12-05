@@ -23,7 +23,7 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { session?: SerializedSession; demoWallet?: string; ownerToken?: string };
+    const body = (await req.json()) as { session?: SerializedSession; demoWallet?: string; ownerToken?: string; kind?: string };
     // A demo tab works in any mode: sample data only, nothing can be charged to it
     const demo = !body.session && !!body.demoWallet && /^0x[0-9a-fA-F]{40}$/.test(body.demoWallet);
     const session: SerializedSession | undefined = demo
@@ -57,10 +57,26 @@ export async function POST(req: Request) {
       linkCode: existing && sameOwner ? existing.linkCode : newToken().slice(0, 16),
       watches: sameOwner ? existing!.watches.map((w) => ({ ...w, paused: undefined })) : [],
       log: sameOwner ? existing!.log : [],
+      kind: body.kind === "project" ? "project" : body.kind === "personal" ? "personal" : sameOwner ? existing?.kind : "personal",
     };
     await saveTab(record);
     await setLinkCode(record.linkCode, wallet);
     return NextResponse.json({ ownerToken, tab: publicState(record, botUsername()) });
+  } catch (e) {
+    return caught(e);
+  }
+}
+
+/** Switches the account between personal and project. */
+export async function PATCH(req: Request) {
+  try {
+    const tab = await tabFrom(req);
+    if (!tab) return fail("No tab here.", 404);
+    const { kind } = (await req.json()) as { kind?: string };
+    if (kind !== "personal" && kind !== "project") return fail("Pick personal or project.");
+    tab.kind = kind;
+    await saveTab(tab);
+    return NextResponse.json(publicState(tab, botUsername()));
   } catch (e) {
     return caught(e);
   }

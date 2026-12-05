@@ -10,8 +10,14 @@ export type CheckInput = {
 };
 
 /** One account posting about a project, with what makes it worth a look. */
+/** project: an official account of the project. team: someone whose bio says they work on it. personal: everyone else. */
+export type AccountKind = "project" | "team" | "personal";
+
 export type Pusher = {
   author: string;
+  kind: AccountKind;
+  /** What the bio says they do there, e.g. "founder", "ambassador" */
+  role?: string;
   posts: number;
   followers?: number;
   ageDays?: number;
@@ -65,6 +71,8 @@ export type Post = {
   followers?: number;
   joined?: string;
   likes?: number;
+  /** The author's X bio, used to tell team accounts from personal ones */
+  bio?: string;
 };
 
 export type SocialSignals = {
@@ -134,8 +142,12 @@ export type LogEntry = {
   note?: string;
 };
 
+/** personal: a KOL or trader watching projects they promote. project: a team watching its own token. */
+export type UserKind = "personal" | "project";
+
 export type TabState = {
   wallet: string;
+  kind: UserKind;
   session: import("@altananetwork/sdk").SerializedSession;
   watches: Watch[];
   log: LogEntry[];

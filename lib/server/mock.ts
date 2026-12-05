@@ -7,7 +7,7 @@ import { compareInsiders } from "./insiders";
 /** Sample accounts and holders for demo mode. Every name says it is a sample. */
 function mockPushers(h: Buffer, posts: number): Pusher[] {
   const names = ["sample_alpha", "sample_degen", "sample_newbie", "sample_caller", "sample_fan", "sample_bot01"];
-  return names.slice(0, 3 + (h[9] % 4)).map((author, i) => {
+  const personal: Pusher[] = names.slice(0, 3 + (h[9] % 4)).map((author, i) => {
     const followers = [18000, 420, 35, 9600, 1200, 12][i];
     const ageDays = [900, 40, 12, 600, 300, 8][i];
     const flags: string[] = [];
@@ -16,8 +16,14 @@ function mockPushers(h: Buffer, posts: number): Pusher[] {
     if (i === 0 && h[10] % 2) flags.push("big following, almost no likes");
     const alsoPushed = i === 3 || (i === 1 && h[11] % 2) ? ["@sample_one", "@sample_two", "@sample_three"] : [];
     if (alsoPushed.length >= 3) flags.push(`pushed ${alsoPushed.length} other watched projects this month`);
-    return { author, posts: Math.max(1, Math.round(posts / (i + 2))), followers, ageDays, avgLikes: i === 0 && h[10] % 2 ? 3 : Math.round(followers * 0.01), alsoPushed, flags };
+    return { author, kind: "personal" as const, posts: Math.max(1, Math.round(posts / (i + 2))), followers, ageDays, avgLikes: i === 0 && h[10] % 2 ? 3 : Math.round(followers * 0.01), alsoPushed, flags };
   });
+  // The project's own side: a team member and an official side account
+  const inside: Pusher[] = [
+    { author: "sample_founder", kind: "team", role: "founder", posts: 2 + (h[13] % 4), followers: 7400, ageDays: 1100, avgLikes: 60, alsoPushed: [], flags: [] },
+    { author: "sample_labs", kind: "project", role: "official account", posts: 1 + (h[14] % 3), followers: 2300, ageDays: 400, avgLikes: 18, alsoPushed: [], flags: [] },
+  ];
+  return [...personal, ...inside];
 }
 
 function mockInsiders(input: CheckInput, h: Buffer, d: Buffer): InsiderSnapshot {
@@ -76,7 +82,8 @@ export function mockReport(subject: string, wallet?: string, depth: "scan" | "de
   const pushers = input.handle || !input.contract ? mockPushers(h, posts) : undefined;
   const insiders = input.contract ? compareInsiders(previous, mockInsiders(input, h, d)) : undefined;
   const serial = pushers ? pushers.filter((p) => p.alsoPushed.length >= 3).reduce((a, p) => a + p.posts, 0) / posts : 0;
-  const { score, verdict, reasons } = judge(social, depth === "deep" ? chain : undefined, { insiders, serial });
+  const inside = pushers ? Math.min(1, pushers.filter((p) => p.kind !== "personal").reduce((a, p) => a + p.posts, 0) / posts) : 0;
+  const { score, verdict, reasons } = judge(social, depth === "deep" ? chain : undefined, { insiders, serial, inside });
   return {
     subject,
     score,

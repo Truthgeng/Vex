@@ -1,7 +1,7 @@
 import { Redis } from "@upstash/redis";
 import { createHash, randomBytes } from "node:crypto";
 import type { SerializedSession } from "@altananetwork/sdk";
-import type { CapTest, LogEntry, TabState, Watch } from "@/lib/types";
+import type { CapTest, LogEntry, TabState, Watch, UserKind } from "@/lib/types";
 
 /**
  * Everything Vex remembers, per tab. A tab is one user wallet; every tab is
@@ -17,6 +17,8 @@ export type TabRecord = {
   linkCode: string;
   watches: Watch[];
   log: LogEntry[];
+  /** Missing on tabs opened before this existed: those are personal */
+  kind?: UserKind;
 };
 
 export type ProofEntry = { at: string; wallet: string; subject: string; amount: string; tx?: string; auto: boolean };
@@ -194,6 +196,7 @@ export const capTests = () => listAll<CapTest>(CAPS, 100);
 export function publicState(t: TabRecord, botUsername?: string): TabState {
   return {
     wallet: t.wallet,
+    kind: t.kind ?? "personal",
     session: t.session,
     watches: t.watches,
     log: t.log,

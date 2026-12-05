@@ -7,7 +7,7 @@ import type { ChainSignals, InsiderSignals, SocialSignals, Verdict } from "@/lib
 export function judge(
   social: SocialSignals | null | undefined,
   chain: ChainSignals | null | undefined,
-  extra: { insiders?: InsiderSignals | null; serial?: number } = {},
+  extra: { insiders?: InsiderSignals | null; serial?: number; inside?: number } = {},
 ) {
   const reasons: string[] = [];
   let score = 100;
@@ -40,6 +40,10 @@ export function judge(
 
   if (social && social.posts >= 5 && (extra.serial ?? 0) >= 0.3) {
     hit(15, `${pct(extra.serial!)} of posts come from accounts that pushed 3 or more other watched projects this month.`);
+  }
+
+  if (social && social.posts >= 5 && (extra.inside ?? 0) >= 0.4) {
+    hit(10, `${pct(extra.inside!)} of posts come from the project's own or team accounts, not independent ones.`);
   }
 
   const ins = extra.insiders;

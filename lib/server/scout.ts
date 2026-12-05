@@ -2,7 +2,7 @@ import type { SerializedSession } from "@altananetwork/sdk";
 import { usdc } from "@/lib/config";
 import type { CheckInput, Depth, InsiderSnapshot, PaidCall, Pusher, Report, SocialSignals, TabCharge } from "@/lib/types";
 import { compareInsiders, insiderSnapshot } from "./insiders";
-import { serialShare, whoIsPushing } from "./pushers";
+import { insideShare, serialShare, whoIsPushing } from "./pushers";
 import { openTab, TabError } from "./agent";
 import { chargeTab, refundTab } from "./tab";
 import { agentPayer, directPayer, type Payer } from "./pay";
@@ -58,7 +58,7 @@ export async function runCheck(
     // X: the posts, the signals they add up to, and who wrote them
     input.handle
       ? postsTagging(input.handle, pay, depth === "deep")
-          .then(async (posts) => ({ social: socialSignals(posts), pushers: await whoIsPushing(subject, posts) }))
+          .then(async (posts) => ({ social: socialSignals(posts), pushers: await whoIsPushing(subject, posts, input.handle) }))
           .catch((e) => (console.error("x failed", e), null))
       : Promise.resolve(undefined),
     // A day of transfers, paid, Celo only, deep checks only
@@ -84,6 +84,10 @@ export async function runCheck(
     );
   }
 
-  const { score, verdict, reasons } = judge(social, chain, { insiders, serial: pushers && social ? serialShare(pushers, social.posts) : 0 });
+  const { score, verdict, reasons } = judge(social, chain, {
+    insiders,
+    serial: pushers && social ? serialShare(pushers, social.posts) : 0,
+    inside: pushers && social ? insideShare(pushers, social.posts) : 0,
+  });
   return { subject, score, verdict, reasons, social, chain, pushers, insiders: insiders ?? undefined, charge, paidCalls, mode, depth, at: new Date().toISOString() };
 }
