@@ -158,6 +158,23 @@ export type TabState = {
 
 export type Verdict ="looks real" | "mixed" | "looks farmed" | "not enough data";
 
+/** The project's own X account, read through buy's X tools on Celo. */
+export type XHealth = {
+  handle: string;
+  followers?: number;
+  following?: number;
+  createdAt?: string;
+  basedIn?: string;
+  /** How many times the account changed its @username, per X's "About this account" */
+  usernameChanges?: number;
+  lastUsernameChange?: string;
+  verified?: boolean;
+  /** Its latest posts */
+  posts?: { count: number; avgLikes: number; avgViews?: number; likesPerThousandFollowers?: number };
+  /** A sample of its followers */
+  followerSample?: { size: number; tiny: number; fresh: number; noAvatar: number; empty: number; suspicious: number };
+};
+
 export type Report = {
   subject: string;
   score: number;
@@ -167,6 +184,7 @@ export type Report = {
   chain?: ChainSignals | null;
   pushers?: Pusher[];
   insiders?: InsiderSignals | null;
+  xhealth?: XHealth | null;
   charge?: TabCharge;
   paidCalls: PaidCall[];
   mode: "mock" | "tab" | "direct";

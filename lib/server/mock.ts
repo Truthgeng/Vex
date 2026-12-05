@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CheckInput, InsiderSnapshot, Pusher, Report } from "@/lib/types";
+import type { CheckInput, InsiderSnapshot, Pusher, Report, XHealth } from "@/lib/types";
 import { judge } from "./verdict";
 import { summarise } from "./onchain";
 import { compareInsiders } from "./insiders";
@@ -83,8 +83,24 @@ export function mockReport(subject: string, wallet?: string, depth: "scan" | "de
   const insiders = input.contract ? compareInsiders(previous, mockInsiders(input, h, d)) : undefined;
   const serial = pushers ? pushers.filter((p) => p.alsoPushed.length >= 3).reduce((a, p) => a + p.posts, 0) / posts : 0;
   const inside = pushers ? Math.min(1, pushers.filter((p) => p.kind !== "personal").reduce((a, p) => a + p.posts, 0) / posts) : 0;
-  const { score, verdict, reasons } = judge(social, depth === "deep" ? chain : undefined, { insiders, serial, inside });
+  // The project's own X account, sample numbers
+  const followers = Math.round(pick(15, 1800, 64000));
+  const sampleSize = 40;
+  const sus = Math.round(sampleSize * pick(16, 0.05, 0.7));
+  const xhealth: XHealth | undefined = input.handle || !input.contract ? {
+    handle: (input.handle ?? subject).replace(/^@/, "").toLowerCase(),
+    followers,
+    following: Math.round(pick(17, 40, 1200)),
+    createdAt: new Date(Date.now() - pick(18, 20, 2400) * 86_400_000).toUTCString(),
+    basedIn: ["Nigeria", "United States", "Singapore", "United Arab Emirates", "Vietnam"][h[19] % 5],
+    usernameChanges: depth === "deep" ? h[20] % 4 : undefined,
+    posts: { count: 10, avgLikes: Math.max(3, Math.round(followers * pick(21, 0.0004, 0.02))), avgViews: Math.round(followers * pick(22, 0.05, 0.6)), likesPerThousandFollowers: undefined },
+    followerSample: depth === "deep" ? { size: sampleSize, tiny: Math.round(sus * 1.2), fresh: sus, noAvatar: Math.round(sus * 0.8), empty: Math.round(sus * 0.6), suspicious: sus } : undefined,
+  } : undefined;
+  if (xhealth?.posts) xhealth.posts.likesPerThousandFollowers = Math.round((xhealth.posts.avgLikes / followers) * 1000 * 100) / 100;
+  const { score, verdict, reasons } = judge(social, depth === "deep" ? chain : undefined, { insiders, serial, inside, xhealth });
   return {
+    xhealth,
     subject,
     score,
     verdict,

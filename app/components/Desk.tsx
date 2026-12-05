@@ -5,7 +5,7 @@ import { createClient, CELO, serializeSession, signerFromPasskey, type PasskeyCr
 import { encodeFunctionData, erc20Abi, isAddress } from "viem";
 import { rescuePasskey } from "@/lib/client/passkeyRescue";
 import { TAB_TOKEN, CELO_CHAIN_ID, TAB_CALLS, usdc, showUsdc } from "@/lib/config";
-import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch, UserKind } from "@/lib/types";
+import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch, UserKind, XHealth } from "@/lib/types";
 
 type AgentInfo = {
   sessionPublicKey: `0x${string}`;
@@ -701,6 +701,7 @@ function Dossier(p: {
             </section>
           )}
           {r.insiders && <Holders i={r.insiders} />}
+          {r.xhealth && <XAccount x={r.xhealth} />}
           {r.pushers?.length ? <Pushers list={r.pushers} mine={p.mine} /> : null}
           {r.social && (
             <section className="sec">
@@ -829,6 +830,34 @@ function Pushers({ list, mine }: { list: Pusher[]; mine?: boolean }) {
     </section>
   );
 }
+
+/** The project's own X account: history, follower quality and engagement. */
+function XAccount({ x }: { x: XHealth }) {
+  const age = x.createdAt && !Number.isNaN(Date.parse(x.createdAt)) ? Math.floor((Date.now() - Date.parse(x.createdAt)) / 86_400_000) : undefined;
+  const fs = x.followerSample;
+  const sus = fs && fs.size ? fs.suspicious / fs.size : undefined;
+  const tone = (bad: boolean, good: boolean) => (bad ? "bad" : good ? "good" : "");
+  return (
+    <section className="sec">
+      <div className="sec-h"><h3>The X account</h3><span><a className="link" href={`https://x.com/${x.handle}`} target="_blank" rel="noreferrer">@{x.handle}</a> · read through buy on Celo</span></div>
+      <div className="stats">
+        {x.followers !== undefined && <div><b>{compact(x.followers)}</b><span>followers</span></div>}
+        {age !== undefined && <div><b>{age >= 730 ? `${Math.floor(age / 365)} yrs` : age >= 365 ? "1 yr" : `${age} days`}</b><span>account age</span></div>}
+        {x.usernameChanges !== undefined && <div className={tone(x.usernameChanges >= 2, x.usernameChanges === 0)}><b>{x.usernameChanges}</b><span>username changes</span></div>}
+        {x.posts && <div className={tone(x.posts.likesPerThousandFollowers !== undefined && (x.followers ?? 0) >= 5000 && x.posts.likesPerThousandFollowers < 1, false)}><b>{compact(x.posts.avgLikes)}</b><span>likes a post</span></div>}
+        {sus !== undefined && <div className={tone(sus >= 0.5, sus <= 0.15)}><b>{pct1(sus)}</b><span>followers look bought</span></div>}
+        {x.basedIn && <div><b className="small">{x.basedIn}</b><span>based in, per X</span></div>}
+      </div>
+      {fs && (
+        <p className="note" style={{ marginTop: 12 }}>
+          Of {fs.size} followers sampled: {fs.tiny} have under 20 followers, {fs.fresh} are under 90 days old, {fs.noAvatar} have no picture, {fs.empty} have never posted.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n.toLocaleString("en-US"));
 
 /* ---------------- Activity ---------------- */
 

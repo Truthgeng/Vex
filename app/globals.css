@@ -442,3 +442,8 @@ select.input { appearance: none; padding-right: 28px; background-image: linear-g
 .inline-menu { display: inline-block; vertical-align: middle; margin-left: 6px; }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .wallet-pop { animation: none; } .wallet-btn svg { transition: none; } }
+
+/* X account stats: a bad sign in red, a good one in green */
+.stats > div.bad b { color: var(--farmed); }
+.stats > div.good b { color: var(--real); }
+.stats b.small { font-size: 20px; }

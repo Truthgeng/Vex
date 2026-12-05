@@ -3,6 +3,7 @@ import { usdc } from "@/lib/config";
 import type { CheckInput, Depth, InsiderSnapshot, PaidCall, Pusher, Report, SocialSignals, TabCharge } from "@/lib/types";
 import { compareInsiders, insiderSnapshot } from "./insiders";
 import { insideShare, serialShare, whoIsPushing } from "./pushers";
+import { accountHealth } from "./xhealth";
 import { openTab, TabError } from "./agent";
 import { chargeTab, refundTab } from "./tab";
 import { agentPayer, directPayer, type Payer } from "./pay";
@@ -53,8 +54,17 @@ export async function runCheck(
     pay = directPayer(session, paidCalls);
   }
 
+  // The same paid request asked twice in one check is bought once
+  const bought = new Map<string, Promise<unknown>>();
+  const paid = pay;
+  pay = (service, path, body, max) => {
+    const key = `${path} ${JSON.stringify(body)}`;
+    if (!bought.has(key)) bought.set(key, paid(service, path, body, max).catch((e) => { bought.delete(key); throw e; }));
+    return bought.get(key)!;
+  };
+
   const chainName = input.chain ?? "celo";
-  const [x, chain, insiders] = await Promise.all([
+  const [x, chain, insiders, xhealth] = await Promise.all([
     // X: the posts, the signals they add up to, and who wrote them
     input.handle
       ? postsTagging(input.handle, pay, depth === "deep")
@@ -71,11 +81,15 @@ export async function runCheck(
           .then((snap) => compareInsiders(previousInsiders, snap))
           .catch((e) => (console.error("insiders failed", e), null))
       : Promise.resolve(undefined),
+    // The project's own X account: posts on every run, history and followers on deep checks
+    input.handle
+      ? accountHealth(input.handle, pay, depth === "deep").catch((e) => (console.error("x health failed", e), null))
+      : Promise.resolve(undefined),
   ]);
   const social: SocialSignals | null | undefined = x === undefined ? undefined : x?.social ?? null;
   const pushers: Pusher[] | undefined = x?.pushers;
 
-  const nothing = (input.handle ? x === null : true) && (input.contract ? chain == null && insiders == null : true);
+  const nothing = (input.handle ? x === null && !xhealth : true) && (input.contract ? chain == null && insiders == null : true);
   if (nothing) {
     if (charge) charge.refundTx = await refundTab(session.walletAddress, BigInt(charge.amount));
     throw new TabError(
@@ -88,6 +102,7 @@ export async function runCheck(
     insiders,
     serial: pushers && social ? serialShare(pushers, social.posts) : 0,
     inside: pushers && social ? insideShare(pushers, social.posts) : 0,
+    xhealth,
   });
-  return { subject, score, verdict, reasons, social, chain, pushers, insiders: insiders ?? undefined, charge, paidCalls, mode, depth, at: new Date().toISOString() };
+  return { subject, score, verdict, reasons, social, chain, pushers, insiders: insiders ?? undefined, xhealth, charge, paidCalls, mode, depth, at: new Date().toISOString() };
 }

@@ -1,4 +1,4 @@
-import type { ChainSignals, InsiderSignals, SocialSignals, Verdict } from "@/lib/types";
+import type { ChainSignals, InsiderSignals, SocialSignals, Verdict, XHealth } from "@/lib/types";
 
 /**
  * Fixed rules, so the same project always gets the same score. Starts at 100
@@ -7,7 +7,7 @@ import type { ChainSignals, InsiderSignals, SocialSignals, Verdict } from "@/lib
 export function judge(
   social: SocialSignals | null | undefined,
   chain: ChainSignals | null | undefined,
-  extra: { insiders?: InsiderSignals | null; serial?: number; inside?: number } = {},
+  extra: { insiders?: InsiderSignals | null; serial?: number; inside?: number; xhealth?: XHealth | null } = {},
 ) {
   const reasons: string[] = [];
   let score = 100;
@@ -47,6 +47,27 @@ export function judge(
 
   if (social && social.posts >= 5 && (extra.inside ?? 0) >= 0.4) {
     hit(10, `${pct(extra.inside!)} of posts come from the project's own or team accounts, not independent ones.`);
+  }
+
+  const xh = extra.xhealth;
+  if (xh) {
+    if (xh.usernameChanges !== undefined) {
+      evidence++;
+      if (xh.usernameChanges >= 2) hit(15, `@${xh.handle} has changed its username ${xh.usernameChanges} times, a common sign of a recycled account.`);
+      else if (xh.usernameChanges === 1) reasons.push(`@${xh.handle} changed its username once${xh.lastUsernameChange ? `, last on ${new Date(xh.lastUsernameChange).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.`);
+    }
+    const fs = xh.followerSample;
+    if (fs && fs.size >= 10) {
+      evidence++;
+      const sus = fs.suspicious / fs.size;
+      if (sus >= 0.5) hit(15, `${pct(sus)} of a sample of its followers look bought: tiny, brand new, no picture or no posts.`);
+      else if (sus <= 0.15) reasons.push(`Its followers look real: only ${pct(sus)} of a sample look bought.`);
+    }
+    const ps = xh.posts;
+    if (ps && xh.followers && xh.followers >= 5000 && ps.likesPerThousandFollowers !== undefined) {
+      evidence++;
+      if (ps.likesPerThousandFollowers < 1) hit(10, `${xh.followers.toLocaleString("en-US")} followers but about ${ps.avgLikes} likes a post, so the audience barely engages.`);
+    }
   }
 
   const ins = extra.insiders;
