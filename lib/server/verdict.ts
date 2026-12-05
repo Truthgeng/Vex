@@ -18,16 +18,19 @@ export function judge(
   };
   const pct = (n: number) => `${Math.round(n * 100)}%`;
 
+  const fromReplies = social?.source === "replies";
+  const where = fromReplies ? "the replies under its latest posts" : "the posts tagging it";
   if (social && social.posts >= 5) {
     evidence++;
-    if (social.topThreeShare > 0.5) hit(20, `3 accounts wrote ${pct(social.topThreeShare)} of the posts tagging it.`);
+    if (social.topThreeShare > 0.5) hit(20, `3 accounts wrote ${pct(social.topThreeShare)} of ${where}.`);
     if (social.copyPasteShare > 0.25) hit(20, `${pct(social.copyPasteShare)} of posts repeat the same text.`);
-    if (social.tinyAccountShare > 0.6) hit(15, `${pct(social.tinyAccountShare)} of posting accounts have under 100 followers.`);
-    if (social.newAccountShare > 0.4) hit(15, `${pct(social.newAccountShare)} of posting accounts are under 90 days old.`);
+    if (social.tinyAccountShare > 0.6) hit(15, `${pct(social.tinyAccountShare)} of ${fromReplies ? "replying" : "posting"} accounts have under 100 followers.`);
+    if (social.newAccountShare > 0.4) hit(15, `${pct(social.newAccountShare)} of ${fromReplies ? "replying" : "posting"} accounts are under 90 days old.`);
     if (social.accounts / social.posts > 0.7) reasons.push(`${social.accounts} different accounts across ${social.posts} posts, which looks organic.`);
   } else if (social) {
-    reasons.push(`Only ${social.posts} posts tagged it in 7 days, too few to judge.`);
+    reasons.push(fromReplies ? `Only ${social.posts} replies under its latest posts, too few to judge.` : `Only ${social.posts} posts tagged it in 7 days, too few to judge.`);
   }
+  if (fromReplies) reasons.push("X search is down at the data provider, so Vex read the replies under the project's latest posts instead.");
 
   if (chain && chain.transfers >= 20) {
     evidence++;

@@ -58,7 +58,7 @@ export async function runCheck(
     // X: the posts, the signals they add up to, and who wrote them
     input.handle
       ? postsTagging(input.handle, pay, depth === "deep")
-          .then(async (posts) => ({ social: socialSignals(posts), pushers: await whoIsPushing(subject, posts, input.handle) }))
+          .then(async ({ posts, source }) => ({ social: { ...socialSignals(posts), source }, pushers: await whoIsPushing(subject, posts, input.handle) }))
           .catch((e) => (console.error("x failed", e), null))
       : Promise.resolve(undefined),
     // A day of transfers, paid, Celo only, deep checks only

@@ -20,32 +20,48 @@ async function head(): Promise<number> {
 }
 
 /**
- * Reads 24 hours of Transfer logs for a Celo token in one paid Chainstack
- * batch, and turns them into a few plain numbers.
+ * Reads up to 24 hours of Transfer logs for a Celo token through paid
+ * Chainstack calls, and turns them into a few plain numbers.
+ *
+ * The last hour comes first, in one small call. A token that busy (CELO
+ * itself, a big stablecoin) would send back more than the 10 MB the gateway
+ * relays, and a paid call that fails is money lost, so a busy token is judged
+ * on that hour alone. A quieter token gets the other 23 hours in a second call.
  */
 export async function chainSignals(contract: string, pay: Payer): Promise<ChainSignals> {
   const latest = await head();
+  const hourStart = Math.max(0, latest - 3600 + 1);
+  const firstHour = await logs(contract, hourStart, latest, pay);
+  if (firstHour.length >= BUSY_PER_HOUR) return summarise(firstHour, 1);
+
   const start = Math.max(0, latest - HOURS * 3600);
+  const rest = hourStart - 1 > start ? await logs(contract, start, hourStart - 1, pay) : [];
+  return summarise([...firstHour, ...rest], HOURS);
+}
+
+/** Transfers this many times an hour or more would overflow a 24-hour read. */
+const BUSY_PER_HOUR = 1_500;
+
+async function logs(contract: string, from: number, to: number, pay: Payer): Promise<[string, string][]> {
   const batch: object[] = [];
-  for (let to = latest, id = 1; to > start; to -= CHUNK, id++) {
+  for (let end = to, id = 1; end >= from; end -= CHUNK, id++) {
     batch.push({
       jsonrpc: "2.0",
       id,
       method: "eth_getLogs",
-      params: [{ address: contract, topics: [TRANSFER], fromBlock: hex(Math.max(start, to - CHUNK + 1)), toBlock: hex(to) }],
+      params: [{ address: contract, topics: [TRANSFER], fromBlock: hex(Math.max(from, end - CHUNK + 1)), toBlock: hex(end) }],
     });
   }
   const raw = await pay("chainstack", "/chainstack/celo", batch, MAX_RPC());
   const replies = (Array.isArray(raw) ? raw : [raw]) as { result?: { topics?: string[] }[] }[];
-
   const moves: [string, string][] = [];
   for (const r of replies) {
     for (const log of r.result ?? []) if (log.topics && log.topics.length >= 3) moves.push([addr(log.topics[1]), addr(log.topics[2])]);
   }
-  return summarise(moves);
+  return moves;
 }
 
-export function summarise(moves: [string, string][]): ChainSignals {
+export function summarise(moves: [string, string][], hours = HOURS): ChainSignals {
   const touches = new Map<string, number>();
   const pairs = new Set<string>();
   for (const [from, to] of moves) {
@@ -58,7 +74,7 @@ export function summarise(moves: [string, string][]): ChainSignals {
   const backAndForth = moves.filter(([f, t]) => f !== t && pairs.has(`${t}>${f}`)).length;
   const zero = "0x0000000000000000000000000000000000000000";
   return {
-    hours: HOURS,
+    hours,
     transfers: moves.length,
     wallets: [...touches.keys()].filter((w) => w !== zero).length,
     topTenShare: share(viaBusiest, moves.length),

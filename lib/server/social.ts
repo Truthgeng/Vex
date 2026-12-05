@@ -7,11 +7,46 @@ const MAX_X = () => process.env.MAX_X_SEARCH || "0.02";
 
 const DAY = 86_400_000;
 
+/** TikHub X tools on the gateway, used when its X search is switched off. */
+const X_USER_POSTS = "/v1/social/x/tools/tikhub-api-v1-twitter-web-fetch-user-post-tweet";
+const X_REPLIES = "/v1/social/x/tools/tikhub-api-v1-twitter-web-fetch-latest-post-comments";
+const MAX_TOOL = () => process.env.MAX_X_TOOL || "0.01";
+
+/** Where the X data came from: a search for posts tagging the project, or replies under its own posts. */
+export type XSource = "search" | "replies";
+
 /**
  * Posts from the last 7 days that tag the handle, not posts by the project
  * itself. A scan buys one search (latest); a deep check buys latest and top.
+ *
+ * When the gateway's X search is down (it answers 404 before any payment),
+ * Vex reads the replies under the project's latest posts instead: fewer
+ * accounts, but the same question of who is engaging and what they look like.
  */
-export async function postsTagging(handle: string, pay: Payer, deep = true): Promise<Post[]> {
+export async function postsTagging(handle: string, pay: Payer, deep = true): Promise<{ posts: Post[]; source: XSource }> {
+  try {
+    return { posts: await searchTagging(handle, pay, deep), source: "search" };
+  } catch (e) {
+    if (!/x-search returned (404|410|503)/.test((e as Error).message)) throw e;
+    return { posts: await repliesTo(handle, pay, deep), source: "replies" };
+  }
+}
+
+/** Replies under the project's latest posts: one post on a scan, three on a deep check. */
+async function repliesTo(handle: string, pay: Payer, deep: boolean): Promise<Post[]> {
+  const h = handle.toLowerCase();
+  const own = readPosts(await pay("x-user-posts", X_USER_POSTS, { queryParams: { screen_name: handle } }, MAX_TOOL()))
+    .filter((p) => p.author === h && /^\d+$/.test(p.id))
+    .sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1))
+    .slice(0, deep ? 3 : 1);
+  if (!own.length) return [];
+  const pages = await Promise.all(own.map((p) => pay("x-replies", X_REPLIES, { queryParams: { tweet_id: p.id } }, MAX_TOOL())));
+  const byId = new Map<string, Post>();
+  for (const p of pages.flatMap(readPosts)) if (p.author !== h) byId.set(p.id, p);
+  return [...byId.values()];
+}
+
+async function searchTagging(handle: string, pay: Payer, deep: boolean): Promise<Post[]> {
   const query = `@${handle} -from:${handle} within_time:7d`;
   const pages = await Promise.all(
     (deep ? ["latest", "top"] : ["latest"]).map((type) => pay("x-search", X_SEARCH, { query, type }, MAX_X())),

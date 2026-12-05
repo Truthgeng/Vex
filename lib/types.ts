@@ -76,6 +76,8 @@ export type Post = {
 };
 
 export type SocialSignals = {
+  /** search: posts tagging the project. replies: replies under its own latest posts, used when X search is down. */
+  source?: "search" | "replies";
   posts: number;
   accounts: number;
   /** Share of posts written by the 3 loudest accounts, 0 to 1 */
