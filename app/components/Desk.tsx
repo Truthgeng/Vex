@@ -17,7 +17,9 @@ type AgentInfo = {
   error?: string;
 };
 
-const K = { wallet: "vex.wallet", token: "vex.token", demo: "vex.demo" };
+// The real desk and the demo desk keep separate logins, so one never replaces the other
+const REAL = { wallet: "vex.wallet", token: "vex.token" };
+const DEMO = { wallet: "vex.demo.wallet", token: "vex.demo.token" };
 const load = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const keep = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage off */ } };
 
@@ -39,12 +41,13 @@ const pct1 = (n: number) => `${Math.round(n * 1000) / 10}%`;
 
 type View = "dossier" | "activity" | "wallet";
 
-export default function Desk() {
+export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
+  const demo = mode === "demo";
+  const K = demo ? DEMO : REAL;
   const [agent, setAgent] = useState<AgentInfo | null>(null);
   const client = useMemo(() => createClient({ chains: [CELO], agentIdentity: false, appCode: agent?.appCodes ?? ["vex"] }), [agent]);
   const [wallet, setWallet] = useState<string | null>(null);
   const [signer, setSigner] = useState<Signer | null>(null);
-  const [demo, setDemo] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [tab, setTab] = useState<TabState | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -90,9 +93,10 @@ export default function Desk() {
   // ---------- loading ----------
   useEffect(() => {
     fetch("/api/agent").then((r) => r.json()).then(setAgent).catch(() => setError("Couldn't reach Vex."));
+    // Older builds kept the demo in the real desk's slot; move it out so /app is the real desk again
+    if (!demo && load("vex.demo") === "1") { keep(REAL.wallet, null); keep(REAL.token, null); keep("vex.demo", null); }
     setWallet(load(K.wallet));
     setToken(load(K.token));
-    setDemo(load(K.demo) === "1");
     if (!load(K.token)) setLoaded(true);
   }, []);
 
@@ -102,15 +106,15 @@ export default function Desk() {
       .then((t: TabState) => { setTab(t); setSel((s) => s ?? t.watches[0]?.id ?? null); })
       .catch(() => {
         setTab(null);
-        if (load(K.demo) === "1") { setWallet(null); setToken(null); setDemo(false); keep(K.wallet, null); keep(K.token, null); keep(K.demo, null); }
+        if (demo) { setWallet(null); setToken(null); keep(K.wallet, null); keep(K.token, null); }
       })
       .finally(() => setLoaded(true));
   }, [wallet, token, api]);
 
-  // "Try the demo" links land here with ?demo=1
+  // The demo desk opens a sample tab by itself
   useEffect(() => {
     if (!loaded || tab || wallet) return;
-    if (new URLSearchParams(window.location.search).get("demo") === "1") tryDemo();
+    if (demo) tryDemo();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
@@ -144,12 +148,12 @@ export default function Desk() {
   // ---------- actions ----------
   const createWallet = () => run("Creating your wallet", async () => {
     const w = await client.createPasskeyWallet({ name: "Vex" });
-    setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address); keep(K.demo, null); setDemo(false);
+    setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
   }, "Wallet ready");
 
   const unlock = () => run("Unlocking with your passkey", async () => {
     const w = await client.recoverFromPasskey({ chainId: CELO_CHAIN_ID });
-    setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address); keep(K.demo, null); setDemo(false);
+    setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
   }, "Unlocked");
 
   function tryDemo() {
@@ -159,8 +163,8 @@ export default function Desk() {
       const res = await fetch("/api/tab", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ demoWallet: addr, kind }) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
-      setWallet(addr); setToken(body.ownerToken); setTab(body.tab); setDemo(true);
-      keep(K.wallet, addr); keep(K.token, body.ownerToken); keep(K.demo, "1");
+      setWallet(addr); setToken(body.ownerToken); setTab(body.tab);
+      keep(K.wallet, addr); keep(K.token, body.ownerToken);
       // Two sample projects, so there is something to look at straight away
       const h = { "content-type": "application/json", "x-vex-wallet": addr, "x-vex-token": body.ownerToken };
       let last: TabState = body.tab;
@@ -207,7 +211,7 @@ export default function Desk() {
     }
     await api("/api/tab", { method: "DELETE" }).catch(() => undefined);
     setTab(null); setToken(null); keep(K.token, null); setSel(null);
-    if (demo) { setWallet(null); setDemo(false); keep(K.wallet, null); keep(K.demo, null); }
+    if (demo) { setWallet(null); keep(K.wallet, null); }
   }, "Tab closed");
 
   const withdraw = () => run("Sending", async () => {
@@ -255,13 +259,25 @@ export default function Desk() {
 
   if (!loaded) return <div className="wrap" style={{ paddingTop: 160 }}><p className="dim">Loading your desk…</p></div>;
 
+  if (!live && demo) {
+    return (
+      <>
+        <DemoBand />
+        <div className="wrap" style={{ paddingTop: 48 }}>
+          {error ? <><p className="error">{error}</p><button className="btn btn-line btn-sm" onClick={tryDemo} disabled={!!busy}>Try again</button></> : <p className="dim">Setting up a demo desk with sample projects…</p>}
+        </div>
+        {toast}
+      </>
+    );
+  }
+
   if (!live) {
     return (
       <>
         <Setup
           agent={agent} wallet={wallet} signer={signer} balance={balance} busy={!!busy}
           daily={daily} days={days} setDaily={setDaily} setDays={setDays} kind={kind} setKind={setKind}
-          onCreate={createWallet} onUnlock={unlock} onOpen={openTab} onDemo={tryDemo}
+          onCreate={createWallet} onUnlock={unlock} onOpen={openTab}
         />
         <div className="wrap">{error && <p className="error">{error}</p>}</div>
         {toast}
@@ -271,9 +287,9 @@ export default function Desk() {
 
   return (
     <>
+      {demo && <DemoBand />}
       <div className="desk-bar">
         <div className="wrap">
-          {demo && <span className="sample">demo desk</span>}
           <div className="chip"><span className="celo-dot" /> <span className="mono">{short(wallet!)}</span> <b>{demo ? "5.00" : balance || "…"} USDT</b></div>
           <span className="chip-sep" />
           <div className="chip">Today <div className="tiny-bar"><i style={{ width: `${capUnits ? Math.min(100, (Number(spent) / Number(capUnits)) * 100) : 0}%` }} /></div> <b>{showUsdc(spent)} / {showUsdc(capUnits)}</b>{room && <span className="faint">from Celo</span>}</div>
@@ -412,6 +428,19 @@ export default function Desk() {
 
 /* ---------------- Setup ---------------- */
 
+/** Sits on top of every demo screen, so nobody mistakes it for the real desk. */
+function DemoBand() {
+  return (
+    <div className="demo-band">
+      <div className="wrap">
+        <span className="sample">demo desk</span>
+        <span className="demo-band-text">Sample data.<span className="hide-sm"> Nothing is charged and no wallet is needed.</span></span>
+        <a className="btn btn-paper btn-sm" href="/app">Go to the real desk</a>
+      </div>
+    </div>
+  );
+}
+
 const KINDS: { id: UserKind; name: string; line: string }[] = [
   { id: "personal", name: "Personal", line: "A KOL or trader watching the projects I promote" },
   { id: "project", name: "Project", line: "A team watching its own token and who talks about it" },
@@ -421,7 +450,7 @@ function Setup(p: {
   agent: AgentInfo | null; wallet: string | null; signer: Signer | null; balance: string; busy: boolean;
   daily: string; days: string; setDaily: (v: string) => void; setDays: (v: string) => void;
   kind: UserKind; setKind: (k: UserKind) => void;
-  onCreate: () => void; onUnlock: () => void; onOpen: () => void; onDemo: () => void;
+  onCreate: () => void; onUnlock: () => void; onOpen: () => void;
 }) {
   const hasWallet = !!p.wallet && !!p.signer;
   const funded = hasWallet && Number(p.balance) > 0;
@@ -491,7 +520,7 @@ function Setup(p: {
         </ol>
         <div className="or">
           <span>Just looking? The demo desk uses sample data and costs nothing.</span>
-          <button className="btn btn-line btn-sm" onClick={p.onDemo} disabled={p.busy}>Try the demo</button>
+          <a className="btn btn-line btn-sm" href="/demo">Try the demo</a>
         </div>
       </div>
     </div>

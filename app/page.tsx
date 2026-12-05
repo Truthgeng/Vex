@@ -40,7 +40,7 @@ export default async function Home() {
             </p>
             <div className="ctas">
               <a className="btn btn-paper" href="/app">Open the desk</a>
-              <a className="btn btn-line" href="/app?demo=1">Try the demo</a>
+              <a className="btn btn-line" href="/demo">Try the demo</a>
             </div>
             <div className="facts">
               <div><b>{showUsdc(scanPrice())} USDT</b><span>a daily scan</span></div>
@@ -199,7 +199,7 @@ export default async function Home() {
           </h2>
           <div className="ctas">
             <a className="btn btn-paper" href="/app">Open the desk</a>
-            <a className="btn btn-line" href="/app?demo=1">Try the demo</a>
+            <a className="btn btn-line" href="/demo">Try the demo</a>
           </div>
         </div>
       </section>

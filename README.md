@@ -51,7 +51,7 @@ Each decision is written in plain words to the activity feed, the watch, and the
 
 - `/` the landing page, with live counts from the proof record
 - `/app` the desk: guided setup, then a watchlist and a full dossier per project (findings, score over time, holders, who's pushing it, what Vex spent on it), activity, and wallet and tab
-- `/app?demo=1` a demo desk with sample data, available in live mode too. Demo tabs are never charged, skipped by the daily run, and kept off the proof page
+- `/demo` a demo desk with sample data, available in live mode too. Demo tabs are never charged, skipped by the daily run, and kept off the proof page
 - `/proof` every charge and cap test, with Celo transactions
 
 ## Storage

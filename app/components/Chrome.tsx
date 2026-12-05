@@ -9,7 +9,7 @@ export function Logo({ size = 22 }: { size?: number }) {
   );
 }
 
-export function Nav({ mock = false, app = false }: { mock?: boolean; app?: boolean }) {
+export function Nav({ mock = false, app = false, demo = false }: { mock?: boolean; app?: boolean; demo?: boolean }) {
   return (
     <nav className="nav">
       <div className="wrap">
@@ -17,7 +17,8 @@ export function Nav({ mock = false, app = false }: { mock?: boolean; app?: boole
         <div className="nav-links">
           {app ? (
             <>
-              <a href="/app" className="on">Desk</a>
+              <a href="/app" className={demo ? "" : "on"}>Desk</a>
+              <a href="/demo" className={demo ? "on" : ""}>Demo</a>
               <a href="/proof">Proof</a>
               <a href="/#how">How it works</a>
             </>
@@ -31,7 +32,7 @@ export function Nav({ mock = false, app = false }: { mock?: boolean; app?: boole
           )}
         </div>
         <div className="nav-end">
-          <span className={`status ${mock ? "demo" : ""}`}><i />{mock ? "Demo mode" : "Live on Celo"}</span>
+          <span className={`status ${mock || demo ? "demo" : ""}`}><i />{demo ? "Sample data" : mock ? "Demo mode" : "Live on Celo"}</span>
           {!app && <a className="btn btn-paper btn-sm" href="/app">Open the desk</a>}
         </div>
       </div>
