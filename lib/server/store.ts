@@ -210,3 +210,7 @@ export function publicState(t: TabRecord, botUsername?: string): TabState {
 export type Identity = { agentId: string; tx: string; at: string; uri: string };
 export const getIdentity = () => get<Identity>("identity");
 export const saveIdentity = (i: Identity) => set("identity", i);
+
+/** Plain key reads and writes for one-off records (owner payouts). */
+export const getRecord = <T>(key: string) => get<T>(key);
+export const setRecord = (key: string, value: unknown) => set(key, value);
