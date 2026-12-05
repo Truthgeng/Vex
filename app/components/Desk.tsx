@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient, CELO, serializeSession, type Signer } from "@altananetwork/sdk";
+import { createClient, CELO, serializeSession, signerFromPasskey, type PasskeyCredential, type Signer } from "@altananetwork/sdk";
 import { encodeFunctionData, erc20Abi, isAddress } from "viem";
 import { TAB_TOKEN, CELO_CHAIN_ID, TAB_CALLS, usdc, showUsdc } from "@/lib/config";
 import type { Allowance, CapTest, Chain, InsiderSignals, LogEntry, Pusher, Report, TabState, Verdict, Watch, UserKind } from "@/lib/types";
@@ -20,6 +20,19 @@ type AgentInfo = {
 // The real desk and the demo desk keep separate logins, so one never replaces the other
 const REAL = { wallet: "vex.wallet", token: "vex.token" };
 const DEMO = { wallet: "vex.demo.wallet", token: "vex.demo.token" };
+/**
+ * The passkey's public details (credential id and public key, nothing secret).
+ * A new wallet's key is only written to Altana's KeyStore by its first
+ * transaction, so until then this is the only way to unlock it after a reload.
+ */
+const PASSKEY = "vex.passkey";
+type SavedPasskey = { wallet: string; credential: PasskeyCredential };
+const savedPasskeys = (): SavedPasskey[] => { try { return JSON.parse(load(PASSKEY) ?? "[]"); } catch { return []; } };
+const savePasskey = (wallet: string, credential: PasskeyCredential | undefined) => {
+  if (!credential) return;
+  const rest = savedPasskeys().filter((p) => p.wallet.toLowerCase() !== wallet.toLowerCase());
+  keep(PASSKEY, JSON.stringify([{ wallet, credential }, ...rest].slice(0, 5)));
+};
 const load = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const keep = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage off */ } };
 
@@ -154,13 +167,30 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
 
   // ---------- actions ----------
   const createWallet = () => run("Creating your wallet", async () => {
-    const w = await client.createPasskeyWallet({ name: "Vex" });
+    // A dated name, so several Vex passkeys on one device can be told apart in the picker
+    const stamp = new Date().toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const w = await client.createPasskeyWallet({ name: `Vex ${stamp}` });
+    savePasskey(w.address, (w.signer as { credential?: PasskeyCredential }).credential);
     setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
   }, "Wallet ready");
 
   const unlock = () => run("Unlocking with your passkey", async () => {
-    const w = await client.recoverFromPasskey({ chainId: CELO_CHAIN_ID });
-    setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
+    // A wallet made on this browser unlocks from its saved passkey details, even before its first transaction
+    const saved = savedPasskeys();
+    const mine = saved.find((p) => wallet && p.wallet.toLowerCase() === wallet.toLowerCase()) ?? (!wallet ? saved[0] : undefined);
+    if (mine) {
+      setWallet(mine.wallet); setSigner(signerFromPasskey(mine.credential)); keep(K.wallet, mine.wallet);
+      return;
+    }
+    try {
+      const w = await client.recoverFromPasskey({ chainId: CELO_CHAIN_ID });
+      savePasskey(w.address, (w.signer as { credential?: PasskeyCredential }).credential);
+      setWallet(w.address); setSigner(w.signer); keep(K.wallet, w.address);
+    } catch (e) {
+      const m = (e as Error).message.match(/resolves to wallet (0x[0-9a-fA-F]{40})/);
+      if (m) throw new Error(`That passkey belongs to wallet ${short(m[1])}, which has never sent a transaction, so it can't be found on Celo. Try again and pick a different Vex passkey, or create a new wallet.`);
+      throw e;
+    }
   }, "Unlocked");
 
   function tryDemo() {

@@ -5,6 +5,9 @@ import { publicClient } from "./agent";
 /** Altana's KeyStore controller on Celo mainnet (from the SDK's CELO config). */
 const KEYSTORE_CONTROLLER = "0x47bA5fc2A5b0CcB24BA3fAC9D4B59400eE9fd1D6" as const;
 const abi = parseAbi(["function getRegistrationFeeInWei() view returns (uint256)"]);
+/** Altana's KeyStore on Celo mainnet: which keys a wallet has registered. */
+const KEYSTORE = "0x83b30935f36d6ccf9B1ec3b5E47F2866b97cd27c" as const;
+const keysAbi = parseAbi(["function getKeys(address user) view returns (bytes32[])"]);
 
 /**
  * The one-time fee Altana's KeyStore takes, in CELO, when a wallet first
@@ -19,18 +22,23 @@ export async function setupFeeWei(): Promise<bigint> {
 /** What a wallet holds on Celo, and whether it covers the first tab's setup. */
 export async function walletFunds(address: `0x${string}`) {
   const pc = publicClient();
-  const [celo, usdt, fee] = await Promise.all([
+  const [celo, usdt, fee, keys] = await Promise.all([
     pc.getBalance({ address }),
     pc.readContract({ address: TAB_TOKEN, abi: erc20Abi, functionName: "balanceOf", args: [address] }),
     setupFeeWei(),
+    pc.readContract({ address: KEYSTORE, abi: keysAbi, functionName: "getKeys", args: [address] }),
   ]);
+  const registered = keys.length;
   return {
     address,
     celo: formatEther(celo),
     usdt: formatUnits(usdt, 6),
     setupFeeCelo: formatEther(fee),
     // A new wallet's first tab registers two keys (its passkey and Vex's session key), so it pays twice
-    firstTabCelo: formatEther(fee * 2n),
-    coversFirstTab: celo >= fee * 2n + 10n ** 17n,
+    // Keys already in Altana's KeyStore; 0 means the wallet's own key is not written yet
+    keys: registered,
+    // A new wallet's first tab registers two keys (its passkey and Vex's session key); after that, one
+    firstTabCelo: formatEther(fee * (registered ? 1n : 2n)),
+    coversFirstTab: celo >= fee * (registered ? 1n : 2n) + 10n ** 17n,
   };
 }
