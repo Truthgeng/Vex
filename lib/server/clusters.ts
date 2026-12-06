@@ -24,14 +24,23 @@ const V2: Record<Chain, string> = {
   ethereum: "https://eth.blockscout.com/api/v2",
 };
 const EXCHANGE = /binance|okx|bybit|coinbase|kraken|bitget|kucoin|gate\.io|htx|huobi|bithumb|btcturk|gemini|mexc|upbit|bitfinex|robinhood|revolut|crypto\.com|exchange|hot wallet|cold wallet|deposit|bridge|faucet|relay/i;
-const BUDGET_MS = 12_000;
+const BUDGET_MS = 20_000;
 
 type Tx = { from?: string; to?: string; value?: string; isError?: string };
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The free explorer limits bursts (429), so back off and try again a couple of times. */
 async function get<T>(url: string, ms = 6_000): Promise<T> {
-  const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(ms) });
-  if (!res.ok) throw new Error(`explorer ${res.status}`);
-  return (await res.json()) as T;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(ms) });
+    if (res.status === 429 && attempt < 3) { await wait(600 * 2 ** attempt + Math.random() * 300); continue; }
+    if (!res.ok) throw new Error(`explorer ${res.status}`);
+    const body = (await res.json()) as T & { message?: string; result?: unknown };
+    // The older API also answers rate limits with 200 and a message
+    if (typeof body.result === "string" && /rate limit|max rate/i.test(body.result) && attempt < 3) { await wait(600 * 2 ** attempt); continue; }
+    return body;
+  }
 }
 
 /** The first address that sent this wallet native coins. */
@@ -75,7 +84,7 @@ async function pool<T, R>(items: T[], size: number, fn: (t: T) => Promise<R>): P
 
 /** What the explorer said for each top wallet: for checking the grouping by hand. */
 export async function fundingTrail(chain: Chain, snap: InsiderSnapshot) {
-  return pool(snap.top, 4, async (h) => ({
+  return pool(snap.top, 2, async (h) => ({
     wallet: h.address,
     funder: await firstFunder(chain, h.address).catch((e) => `error: ${e.message}`),
     tokenSource: await firstTokenSource(chain, snap.contract, h.address).catch((e) => `error: ${e.message}`),
@@ -89,11 +98,9 @@ export async function linkedWallets(chain: Chain, snap: InsiderSnapshot): Promis
   const share = new Map(holders.map((h) => [h.address, h.share]));
   if (snap.deployer) share.set(snap.deployer.address, snap.deployer.share);
 
-  const look = await pool(holders, 4, async (h) => {
-    const [funder, source] = await Promise.all([
-      firstFunder(chain, h.address).catch(() => undefined),
-      firstTokenSource(chain, snap.contract, h.address).catch(() => undefined),
-    ]);
+  const look = await pool(holders, 2, async (h) => {
+    const funder = await firstFunder(chain, h.address).catch(() => undefined);
+    const source = await firstTokenSource(chain, snap.contract, h.address).catch(() => undefined);
     return { wallet: h.address, funder, source };
   });
   const rows = look.filter((x): x is { wallet: string; funder: string | undefined; source: string | undefined } => !!x);
