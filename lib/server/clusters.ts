@@ -15,10 +15,6 @@ import type { Chain, InsiderSignals, InsiderSnapshot, WalletCluster } from "@/li
  * This runs on deep checks only, inside its own time limit. If the explorer is
  * slow or refuses, the check carries on without it.
  */
-const API: Record<Chain, string> = {
-  celo: "https://celo.blockscout.com/api",
-  ethereum: "https://eth.blockscout.com/api",
-};
 const V2: Record<Chain, string> = {
   celo: "https://celo.blockscout.com/api/v2",
   ethereum: "https://eth.blockscout.com/api/v2",
@@ -26,7 +22,6 @@ const V2: Record<Chain, string> = {
 const EXCHANGE = /binance|okx|bybit|coinbase|kraken|bitget|kucoin|gate\.io|htx|huobi|bithumb|btcturk|gemini|mexc|upbit|bitfinex|robinhood|revolut|crypto\.com|exchange|hot wallet|cold wallet|deposit|bridge|faucet|relay/i;
 const BUDGET_MS = 20_000;
 
-type Tx = { from?: string; to?: string; value?: string; isError?: string };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,19 +38,26 @@ async function get<T>(url: string, ms = 6_000): Promise<T> {
   }
 }
 
-/** The first address that sent this wallet native coins. */
+type V2Page<T> = { items?: T[]; next_page_params?: unknown };
+type V2Tx = { from?: { hash?: string }; to?: { hash?: string } | null; value?: string; status?: string };
+type V2Transfer = { from?: { hash?: string }; to?: { hash?: string } };
+
+/**
+ * The earliest address that sent this wallet native coins. The explorer lists
+ * newest first, so the last item on the page is the oldest it shows; for most
+ * top wallets that is the very first funding.
+ */
 async function firstFunder(chain: Chain, wallet: string): Promise<string | undefined> {
-  const r = await get<{ result?: Tx[] | string }>(`${API[chain]}?module=account&action=txlist&address=${wallet}&sort=asc&page=1&offset=10`);
-  const txs = Array.isArray(r.result) ? r.result : [];
-  const tx = txs.find((t) => t.to?.toLowerCase() === wallet && BigInt(t.value || "0") > 0n && t.isError !== "1");
-  return tx?.from?.toLowerCase();
+  const r = await get<V2Page<V2Tx>>(`${V2[chain]}/addresses/${wallet}/transactions?filter=to`);
+  const ins = (r.items ?? []).filter((t) => t.to?.hash?.toLowerCase() === wallet && BigInt(t.value || "0") > 0n && t.status !== "error");
+  return ins[ins.length - 1]?.from?.hash?.toLowerCase();
 }
 
-/** The first address that sent this wallet tokens of this contract. */
+/** The earliest address that sent this wallet tokens of this contract. */
 async function firstTokenSource(chain: Chain, contract: string, wallet: string): Promise<string | undefined> {
-  const r = await get<{ result?: Tx[] | string }>(`${API[chain]}?module=account&action=tokentx&contractaddress=${contract}&address=${wallet}&sort=asc&page=1&offset=5`);
-  const txs = Array.isArray(r.result) ? r.result : [];
-  return txs.find((t) => t.to?.toLowerCase() === wallet)?.from?.toLowerCase();
+  const r = await get<V2Page<V2Transfer>>(`${V2[chain]}/addresses/${wallet}/token-transfers?type=ERC-20&filter=to&token=${contract}`);
+  const ins = (r.items ?? []).filter((t) => t.to?.hash?.toLowerCase() === wallet);
+  return ins[ins.length - 1]?.from?.hash?.toLowerCase();
 }
 
 /** True when the explorer says this address is a contract or an exchange-like service. */
@@ -84,11 +86,12 @@ async function pool<T, R>(items: T[], size: number, fn: (t: T) => Promise<R>): P
 
 /** What the explorer said for each top wallet: for checking the grouping by hand. */
 export async function fundingTrail(chain: Chain, snap: InsiderSnapshot) {
-  return pool(snap.top, 2, async (h) => ({
+  const run = pool(snap.top, 2, async (h) => ({
     wallet: h.address,
     funder: await firstFunder(chain, h.address).catch((e) => `error: ${e.message}`),
     tokenSource: await firstTokenSource(chain, snap.contract, h.address).catch((e) => `error: ${e.message}`),
   }));
+  return Promise.race([run, wait(BUDGET_MS).then(() => "ran out of time")]);
 }
 
 export async function linkedWallets(chain: Chain, snap: InsiderSnapshot): Promise<WalletCluster[]> {
