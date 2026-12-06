@@ -76,6 +76,7 @@ Each decision is written in plain words to the activity feed, the watch and the 
 | A deep check charged from a tab | [tx](https://celoscan.io/tx/0x5249dc80f249c90b96856a7fc7f1ccfa52a906c7996fac758c6385f0a0b52c3d) (Ubeswap) |
 | A scan run on schedule, no one clicking | [tx](https://celoscan.io/tx/0xe4bc247d28654e665b7035a18be22e96ea186b04837d90fb282bb389445e59db) |
 | A cap test refused by Altana | listed on [/proof](https://vex-black.vercel.app/proof) (nothing reaches the chain) |
+| A tab revoked by its owner | [tx](https://celoscan.io/tx/0xace9e473c96ee431ac0918367166e91b2ca8503febf32ba008e2bcb8b1907e99) (`KeyRevoked` on Altana's KeyStore, `Revoked` on the wallet) |
 | Everything else | [/proof](https://vex-black.vercel.app/proof) |
 
 The charges so far come from the builder's own test tab.
@@ -100,6 +101,8 @@ Altana SDK 1.2.0 tags every transaction it sends with ERC-8021. Vex passes `appC
 ## Wallets and passkeys
 
 - A new passkey wallet's key only reaches Altana's KeyStore with its first transaction, so the SDK can't recover it before then. The desk keeps the passkey's public details (credential id and public key, nothing secret) in the browser, and "I already have one" rebuilds them from two passkey signatures: two ECDSA signatures from one key share exactly one recoverable P-256 public key (`lib/client/passkeyRescue.ts`).
+- A tab belongs to the browser that opened it: that browser holds the owner token Vex asks for on every call. On another browser, the desk offers "Close that tab from here". It revokes Vex's key with the wallet's passkey, and only once the key is gone onchain does the server forget the old tab, so the revoke itself is the proof of ownership.
+- Revoking also removes Vex's key from Altana's KeyStore, so a new tab pays the CELO registration fee again. The setup screen reads the KeyStore and only asks for CELO when Vex's key isn't there.
 - New passkeys are named with a date, so several on one device can be told apart.
 - The wallet menu (click the address) has the full address, copy, USDT and CELO balances, Celoscan, Telegram, the cap test and switching wallets.
 
