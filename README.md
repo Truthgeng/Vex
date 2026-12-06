@@ -30,6 +30,7 @@ Vex pays for its own data, so it needs money it can spend while the user is away
 ## What a check looks at
 
 - **Insiders (Celo and Ethereum).** The deployer and the 10 biggest wallets, read free from Blockscout on every run. Pools, lockers, bridges and exchange wallets are left out, since they hold tokens for everyone. Vex alerts when the deployer or a top wallet cuts its holding by 30% or more, or by 1% of supply outright, and when a new wallet suddenly holds 2%+.
+- **Linked wallets (deep checks).** For the deployer and each top wallet, Vex reads who first funded it and who sent it its first tokens (free Blockscout calls, two at a time). Wallets that share a funder, were funded by the deployer, or got their first tokens from the deployer are grouped as one likely owner; a shared funder that is an exchange or a contract does not count. A group holding 10%+ of supply (or 3%+ with the deployer in it) lowers the score, and a group that cuts its holding by 30% together counts as an insider sale. On Ubeswap it found a top wallet funded by the deployer and four top wallets sharing one funder. Try it free: `GET /api/holders?chain=celo&contract=0x...&linked=1`.
 - **The X account.** Through buy's X tools, paid on Celo:
   - **Username changes**, from X's "About this account". Only a rename in the last 12 months counts against a project; old rebrands are normal.
   - **Follower quality.** A sample of followers, counted as bought when they show two or more of: under 20 followers, under 90 days old, no picture, never posted.
