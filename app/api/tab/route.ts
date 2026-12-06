@@ -85,7 +85,16 @@ export async function PATCH(req: Request) {
 /** Forgets the tab after the user closed it onchain. */
 export async function DELETE(req: Request) {
   const tab = await tabFrom(req);
-  if (!tab) return fail("No tab here.", 404);
-  await removeTab(tab.wallet);
+  if (tab) {
+    await removeTab(tab.wallet);
+    return NextResponse.json({ ok: true });
+  }
+  // Closed from another browser: no owner token here, so only forget it once the key is gone onchain.
+  // Revoking needs the wallet's passkey, so that is the proof of ownership.
+  const wallet = new URL(req.url).searchParams.get("wallet");
+  if (!wallet || !/^0x[0-9a-fA-F]{40}$/.test(wallet)) return fail("No tab here.", 404);
+  const held = await accountHasKey(publicClient() as unknown as PublicClient, wallet as `0x${string}`, keyHashForSessionOrKey(sessionSigner().publicKey));
+  if (held) return fail("The tab is still live onchain. Close it first.", 409);
+  await removeTab(wallet.toLowerCase());
   return NextResponse.json({ ok: true });
 }

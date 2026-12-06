@@ -262,6 +262,21 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
     if (demo) { setWallet(null); keep(K.wallet, null); }
   }, "Tab closed");
 
+  // The tab was opened in another browser: revoke it onchain with the passkey, then Vex forgets it
+  const [revoked, setRevoked] = useState("");
+  const closeElsewhere = () => run("Closing the tab from the other browser", async () => {
+    if (!agent || !wallet || !signer) throw new Error("Unlock your wallet first.");
+    const res = await client.revokeSession({ wallet: { address: wallet as `0x${string}` }, signer, session: agent.sessionPublicKey, feeToken: TAB_TOKEN });
+    if (res.transactionHash) setRevoked(res.transactionHash);
+    let ok = false;
+    for (let i = 0; i < 6 && !ok; i++) {
+      const r = await fetch(`/api/tab?wallet=${wallet}`, { method: "DELETE" });
+      ok = r.ok;
+      if (!ok) await new Promise((x) => setTimeout(x, 3000));
+    }
+    if (!ok) throw new Error("Revoked onchain, but Vex hasn't seen it yet. Refresh in a minute.");
+  }, "Tab closed");
+
   const withdraw = () => run("Sending", async () => {
     if (!wallet || !signer) throw new Error("Unlock your wallet first.");
     if (!isAddress(wd.to)) throw new Error("That address doesn't look right.");
@@ -327,7 +342,13 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
           daily={daily} days={days} setDaily={setDaily} setDays={setDays} kind={kind} setKind={setKind}
           onCreate={createWallet} onUnlock={pickWallet} onOpen={openTab} onSwitch={switchWallet}
         />
-        <div className="wrap">{error && <p className="error">{error}</p>}</div>
+        <div className="wrap">
+          {error && <p className="error">{error}</p>}
+          {error.includes("another browser") && (
+            <p><button className="btn btn-line btn-sm" onClick={closeElsewhere} disabled={!!busy}>Close that tab from here</button> <span className="dim">Signs with your passkey and revokes Vex&apos;s key onchain.</span></p>
+          )}
+          {revoked && <p className="dim">Revoked onchain: <a href={`https://celoscan.io/tx/${revoked}`} target="_blank" rel="noreferrer">{revoked.slice(0, 10)}…{revoked.slice(-6)}</a>. You can open a new tab now.</p>}
+        </div>
         {toast}
       </>
     );

@@ -1,6 +1,7 @@
 import { erc20Abi, formatEther, formatUnits, parseAbi } from "viem";
 import { TAB_TOKEN } from "../config";
-import { publicClient } from "./agent";
+import { keyHashForSessionOrKey } from "@altananetwork/sdk";
+import { publicClient, sessionSigner } from "./agent";
 
 /** Altana's KeyStore controller on Celo mainnet (from the SDK's CELO config). */
 const KEYSTORE_CONTROLLER = "0x47bA5fc2A5b0CcB24BA3fAC9D4B59400eE9fd1D6" as const;
@@ -29,6 +30,9 @@ export async function walletFunds(address: `0x${string}`) {
     pc.readContract({ address: KEYSTORE, abi: keysAbi, functionName: "getKeys", args: [address] }),
   ]);
   const registered = keys.length;
+  // Vex's key already in this wallet's KeyStore: a new tab costs no setup fee at all
+  const vexKey = keyHashForSessionOrKey(sessionSigner().publicKey).toLowerCase();
+  const need = keys.some((k) => k.toLowerCase() === vexKey) ? 0n : fee * (registered ? 1n : 2n);
   return {
     address,
     celo: formatEther(celo),
@@ -38,7 +42,7 @@ export async function walletFunds(address: `0x${string}`) {
     // Keys already in Altana's KeyStore; 0 means the wallet's own key is not written yet
     keys: registered,
     // A new wallet's first tab registers two keys (its passkey and Vex's session key); after that, one
-    firstTabCelo: formatEther(fee * (registered ? 1n : 2n)),
-    coversFirstTab: celo >= fee * (registered ? 1n : 2n) + 10n ** 17n,
+    firstTabCelo: formatEther(need),
+    coversFirstTab: need === 0n || celo >= need + 10n ** 17n,
   };
 }
