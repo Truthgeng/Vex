@@ -9,7 +9,7 @@ import { esc, sendTelegram } from "./telegram";
 
 export const MAX_WATCHES = 10;
 /** A watch is due again this long after its last check. The daily cron runs once a day. */
-const DUE_AFTER_MS = 20 * 3_600_000;
+const DUE_AFTER_MS = 6 * 3_600_000; // the cron runs once a day, so anything checked over 6h ago is due
 /** Even when nothing moves, buy a deep check at least this often. */
 const DEEP_EVERY_MS = 7 * 86_400_000;
 
