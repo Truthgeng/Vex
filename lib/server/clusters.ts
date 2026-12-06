@@ -1,0 +1,184 @@
+import type { Chain, InsiderSignals, InsiderSnapshot, WalletCluster } from "@/lib/types";
+
+/**
+ * Linked wallets: top holders that look like one owner.
+ *
+ * For the deployer and each of the 10 biggest wallets, Vex reads from the free
+ * Blockscout explorer (the same one the holder check uses):
+ *  - who sent it its first native coins (CELO or ETH), and
+ *  - who sent it its first tokens of this contract.
+ * Wallets are tied together when they share a funder, when the deployer funded
+ * them, or when the deployer handed them their first tokens. A shared funder
+ * that is an exchange or a contract does not count: exchanges fund thousands
+ * of unrelated people.
+ *
+ * This runs on deep checks only, inside its own time limit. If the explorer is
+ * slow or refuses, the check carries on without it.
+ */
+const API: Record<Chain, string> = {
+  celo: "https://celo.blockscout.com/api",
+  ethereum: "https://eth.blockscout.com/api",
+};
+const V2: Record<Chain, string> = {
+  celo: "https://celo.blockscout.com/api/v2",
+  ethereum: "https://eth.blockscout.com/api/v2",
+};
+const EXCHANGE = /binance|okx|bybit|coinbase|kraken|bitget|kucoin|gate\.io|htx|huobi|bithumb|btcturk|gemini|mexc|upbit|bitfinex|robinhood|revolut|crypto\.com|exchange|hot wallet|cold wallet|deposit|bridge|faucet|relay/i;
+const BUDGET_MS = 12_000;
+
+type Tx = { from?: string; to?: string; value?: string; isError?: string };
+
+async function get<T>(url: string, ms = 6_000): Promise<T> {
+  const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(ms) });
+  if (!res.ok) throw new Error(`explorer ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** The first address that sent this wallet native coins. */
+async function firstFunder(chain: Chain, wallet: string): Promise<string | undefined> {
+  const r = await get<{ result?: Tx[] | string }>(`${API[chain]}?module=account&action=txlist&address=${wallet}&sort=asc&page=1&offset=10`);
+  const txs = Array.isArray(r.result) ? r.result : [];
+  const tx = txs.find((t) => t.to?.toLowerCase() === wallet && BigInt(t.value || "0") > 0n && t.isError !== "1");
+  return tx?.from?.toLowerCase();
+}
+
+/** The first address that sent this wallet tokens of this contract. */
+async function firstTokenSource(chain: Chain, contract: string, wallet: string): Promise<string | undefined> {
+  const r = await get<{ result?: Tx[] | string }>(`${API[chain]}?module=account&action=tokentx&contractaddress=${contract}&address=${wallet}&sort=asc&page=1&offset=5`);
+  const txs = Array.isArray(r.result) ? r.result : [];
+  return txs.find((t) => t.to?.toLowerCase() === wallet)?.from?.toLowerCase();
+}
+
+/** True when the explorer says this address is a contract or an exchange-like service. */
+async function isService(chain: Chain, address: string): Promise<boolean> {
+  try {
+    const a = await get<{ is_contract?: boolean; name?: string | null; metadata?: { tags?: { name?: string }[] } | null }>(`${V2[chain]}/addresses/${address}`, 4_000);
+    const label = [a.name, ...(a.metadata?.tags ?? []).map((t) => t.name)].filter(Boolean).join(" ");
+    return !!a.is_contract || EXCHANGE.test(label);
+  } catch {
+    return true; // unknown: safer not to tie wallets through it
+  }
+}
+
+/** Runs tasks a few at a time, so a free explorer isn't flooded. */
+async function pool<T, R>(items: T[], size: number, fn: (t: T) => Promise<R>): Promise<(R | undefined)[]> {
+  const out: (R | undefined)[] = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (i < items.length) {
+      const k = i++;
+      out[k] = await fn(items[k]).catch(() => undefined);
+    }
+  }));
+  return out;
+}
+
+export async function linkedWallets(chain: Chain, snap: InsiderSnapshot): Promise<WalletCluster[]> {
+  const deployer = snap.deployer?.address;
+  const holders = snap.top.filter((h) => h.share > 0);
+  if (holders.length < 2 && !deployer) return [];
+  const share = new Map(holders.map((h) => [h.address, h.share]));
+  if (snap.deployer) share.set(snap.deployer.address, snap.deployer.share);
+
+  const look = await pool(holders, 4, async (h) => {
+    const [funder, source] = await Promise.all([
+      firstFunder(chain, h.address).catch(() => undefined),
+      firstTokenSource(chain, snap.contract, h.address).catch(() => undefined),
+    ]);
+    return { wallet: h.address, funder, source };
+  });
+  const rows = look.filter((x): x is { wallet: string; funder: string | undefined; source: string | undefined } => !!x);
+
+  // Union-find over wallets
+  const parent = new Map<string, string>();
+  const find = (a: string): string => { const p = parent.get(a) ?? a; if (p === a) return a; const r = find(p); parent.set(a, r); return r; };
+  const join = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+  const how = new Map<string, { via: string; how: WalletCluster["how"] }>();
+
+  // The deployer funding a holder, or handing it its first tokens
+  if (deployer) {
+    for (const r of rows) {
+      if (r.wallet === deployer) continue;
+      if (r.funder === deployer) { join(r.wallet, deployer); how.set(find(deployer), { via: deployer, how: "funded by the deployer" }); }
+      else if (r.source === deployer) { join(r.wallet, deployer); if (!how.has(find(deployer))) how.set(find(deployer), { via: deployer, how: "tokens from the deployer" }); }
+    }
+  }
+
+  // A funder shared by two or more top holders, when it is a plain wallet
+  const byFunder = new Map<string, string[]>();
+  for (const r of rows) if (r.funder && r.funder !== deployer) byFunder.set(r.funder, [...(byFunder.get(r.funder) ?? []), r.wallet]);
+  const shared = [...byFunder.entries()].filter(([, ws]) => ws.length >= 2);
+  const services = await pool(shared, 3, ([f]) => isService(chain, f));
+  shared.forEach(([funder, ws], k) => {
+    if (services[k] !== false) return;
+    // A top holder funding other top holders ties it in too
+    if (share.has(funder)) ws = [...ws, funder];
+    for (const w of ws.slice(1)) join(ws[0], w);
+    const root = find(ws[0]);
+    if (!how.has(root)) how.set(root, { via: funder, how: "same funder" });
+  });
+
+  // Collect groups of two or more
+  const groups = new Map<string, string[]>();
+  for (const w of [...share.keys()]) {
+    if (!parent.has(w) && ![...parent.values()].includes(w)) continue;
+    const r = find(w);
+    groups.set(r, [...(groups.get(r) ?? []), w]);
+  }
+  const clusters: WalletCluster[] = [];
+  for (const [root, wallets] of groups) {
+    if (wallets.length < 2) continue;
+    const tie = how.get(root) ?? [...how.entries()].find(([k]) => find(k) === root)?.[1];
+    if (!tie) continue;
+    clusters.push({
+      wallets,
+      share: Math.round(wallets.reduce((a, w) => a + (share.get(w) ?? 0), 0) * 10_000) / 10_000,
+      via: tie.via,
+      how: tie.how,
+      includesDeployer: !!deployer && wallets.includes(deployer),
+    });
+  }
+  return clusters.sort((a, b) => b.share - a.share);
+}
+
+const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+/**
+ * Adds linked-wallet groups to the insider findings, and flags a group that
+ * sold since the last check: together they cut their holding by 30% or more.
+ * Never throws and never takes longer than its budget.
+ */
+export async function withClusters(signals: InsiderSignals, before: InsiderSnapshot | null | undefined): Promise<InsiderSignals> {
+  const clusters = await Promise.race([
+    linkedWallets(signals.snapshot.chain, signals.snapshot).catch((e) => (console.error("clusters failed", e), null)),
+    new Promise<null>((r) => setTimeout(() => r(null), BUDGET_MS)),
+  ]);
+  if (!clusters?.length) return signals;
+
+  const moves = [...signals.moves];
+  let sold = signals.sold;
+  if (before && before.contract === signals.snapshot.contract) {
+    const prev = new Map([...before.top, ...(before.deployer ? [before.deployer] : [])].map((h) => [h.address, h.share]));
+    for (const c of clusters) {
+      const known = c.wallets.filter((w) => prev.has(w));
+      if (known.length < 2) continue;
+      const was = known.reduce((a, w) => a + (prev.get(w) ?? 0), 0);
+      const now = known.reduce((a, w) => a + (c.wallets.includes(w) ? (signals.snapshot.top.find((h) => h.address === w)?.share ?? (signals.snapshot.deployer?.address === w ? signals.snapshot.deployer.share : 0)) : 0), 0);
+      c.before = Math.round(was * 10_000) / 10_000;
+      if (was >= 0.01 && now <= was * 0.7) {
+        moves.push(`${c.wallets.length} linked wallets ${c.includesDeployer ? "tied to the deployer " : ""}cut their holding together from ${pct(was)} to ${pct(now)} of supply.`);
+        sold = true;
+      }
+    }
+  }
+  return { ...signals, moves, sold, clusters };
+}
+
+/** One plain sentence about a group, for findings and alerts. */
+export function describeCluster(c: WalletCluster): string {
+  const n = c.wallets.length;
+  if (c.how === "funded by the deployer") return `${n} top wallets were funded by the deployer and hold ${pct(c.share)} of supply together.`;
+  if (c.how === "tokens from the deployer") return `${n} top wallets got their first tokens straight from the deployer and hold ${pct(c.share)} together.`;
+  return `${n} top wallets were funded by the same address ${short(c.via)} and hold ${pct(c.share)} of supply together.`;
+}

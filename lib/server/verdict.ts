@@ -79,6 +79,13 @@ export function judge(
   }
 
   const ins = extra.insiders;
+  // Linked wallets: several top holders that look like one owner
+  for (const c of (ins?.clusters ?? []).slice(0, 2)) {
+    const n = c.wallets.length;
+    const tied = c.how === "same funder" ? `were funded by the same address` : c.how === "funded by the deployer" ? "were funded by the deployer" : "got their first tokens from the deployer";
+    if (c.share >= 0.1 || (c.includesDeployer && c.share >= 0.03)) hit(c.includesDeployer ? 20 : 15, `${n} top wallets ${tied} and hold ${pct(c.share)} of supply together, so the real insider share is bigger than it looks.`);
+    else reasons.push(`${n} top wallets ${tied}, holding ${pct(c.share)} together.`);
+  }
   if (ins) {
     evidence++;
     // Selling by insiders is the strongest single sign, so it costs the most

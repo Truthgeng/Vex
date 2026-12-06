@@ -43,7 +43,21 @@ export type InsiderSnapshot = {
   at: string;
 };
 
-export type InsiderSignals = { snapshot: InsiderSnapshot; moves: string[]; sold: boolean };
+/** Top wallets that look like one owner: funded by the same address, by the deployer, or handed tokens by the deployer. */
+export type WalletCluster = {
+  wallets: string[];
+  /** Their combined share of supply, 0 to 1 */
+  share: number;
+  /** The address that ties them together */
+  via: string;
+  /** How they are tied: a shared funder, the deployer funding them, or the deployer handing them tokens */
+  how: "same funder" | "funded by the deployer" | "tokens from the deployer";
+  includesDeployer: boolean;
+  /** Their combined share at the last check, when known */
+  before?: number;
+};
+
+export type InsiderSignals = { snapshot: InsiderSnapshot; moves: string[]; sold: boolean; clusters?: WalletCluster[] };
 
 /** One payment the agent made for data, with the Celo transaction that proves it. */
 export type PaidCall = {

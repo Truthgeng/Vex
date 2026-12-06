@@ -788,6 +788,22 @@ function Holders({ i }: { i: InsiderSignals }) {
           {s.contracts.slice(0, 3).map((h) => <tr key={h.address}><td><a className="tx" href={explorer + h.address} target="_blank" rel="noreferrer">{short(h.address)}</a></td><td className="dim">{h.label ?? "Contract"}</td><td>{pct1(h.share)}</td></tr>)}
         </tbody>
       </table>
+      {i.clusters && i.clusters.length > 0 && (
+        <div className="clusters">
+          <h4>Linked wallets</h4>
+          <p className="note">Top wallets that look like one owner: funded by the same address, funded by the deployer, or handed their first tokens by the deployer.</p>
+          {i.clusters.slice(0, 3).map((c) => (
+            <div key={c.via + c.wallets.join()} className={`cluster ${c.includesDeployer || c.share >= 0.1 ? "bad" : ""}`}>
+              <div className="cluster-h">
+                <b>{c.wallets.length} wallets · {pct1(c.share)} of supply</b>
+                <span>{c.how === "same funder" ? <>funded by <a className="tx" href={explorer + c.via} target="_blank" rel="noreferrer">{short(c.via)}</a></> : c.how === "funded by the deployer" ? "funded by the deployer" : "first tokens from the deployer"}</span>
+              </div>
+              <div className="cluster-w">{c.wallets.map((w) => <a key={w} className="tx" href={explorer + w} target="_blank" rel="noreferrer">{w === s.deployer?.address ? "deployer" : short(w)}</a>)}</div>
+              {c.before !== undefined && <p className="faint" style={{ margin: "6px 0 0", fontSize: 12 }}>At the last check they held {pct1(c.before)} together.</p>}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

@@ -449,3 +449,13 @@ select.input { appearance: none; padding-right: 28px; background-image: linear-g
 .stats b.small { font-size: 20px; }
 .wallet-static { cursor: default; color: var(--real); }
 .wallet-static:hover { text-decoration: none; }
+
+/* Linked wallets under the holders table */
+.clusters { margin-top: 22px; }
+.clusters h4 { font: 400 22px var(--serif); margin: 0 0 4px; }
+.cluster { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.cluster.bad { border-color: rgba(255, 90, 54, 0.4); background: rgba(255, 90, 54, 0.05); }
+.cluster-h { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13.5px; }
+.cluster-h b { font-weight: 550; }
+.cluster-h span { color: var(--dim); }
+.cluster-w { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 12.5px; }

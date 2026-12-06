@@ -4,6 +4,7 @@ import type { CheckInput, Depth, InsiderSnapshot, PaidCall, Pusher, Report, Soci
 import { compareInsiders, insiderSnapshot } from "./insiders";
 import { insideShare, serialShare, whoIsPushing } from "./pushers";
 import { accountHealth } from "./xhealth";
+import { withClusters } from "./clusters";
 import { openTab, TabError } from "./agent";
 import { chargeTab, refundTab } from "./tab";
 import { agentPayer, directPayer, type Payer } from "./pay";
@@ -79,6 +80,8 @@ export async function runCheck(
     input.contract
       ? insiderSnapshot(chainName, input.contract)
           .then((snap) => compareInsiders(previousInsiders, snap))
+          // Linked wallets on deep checks only, inside their own time limit
+          .then((sig) => (depth === "deep" ? withClusters(sig, previousInsiders) : sig))
           .catch((e) => (console.error("insiders failed", e), null))
       : Promise.resolve(undefined),
     // The project's own X account: posts on every run, history and followers on deep checks

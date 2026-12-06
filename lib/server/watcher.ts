@@ -1,3 +1,4 @@
+import { describeCluster } from "./clusters";
 import { randomBytes } from "node:crypto";
 import type { Allowance, CheckInput, Depth, InsiderSnapshot, LogEntry, Report, SocialSignals, Watch } from "@/lib/types";
 import { showUsdc } from "@/lib/config";
@@ -209,7 +210,8 @@ function incidentText(subject: string, before: Watch["last"], r: Report, why: st
     "<b>Why</b>",
     ...r.reasons.slice(0, 3).map((x) => `• ${esc(x)}`),
   ];
-  if (r.insiders?.moves.length) lines.push("", "<b>Insiders</b>", ...r.insiders.moves.map((m) => `• ${esc(m)}`));
+  const linked = (r.insiders?.clusters ?? []).filter((c) => c.includesDeployer || c.share >= 0.05).slice(0, 2);
+  if (r.insiders?.moves.length || linked.length) lines.push("", "<b>Insiders</b>", ...(r.insiders?.moves ?? []).map((m) => `• ${esc(m)}`), ...linked.map((c) => `• ${esc(describeCluster(c))}`));
   // Only personal accounts are promoters; the project's own side is summed up in one line
   const loud = (r.pushers ?? []).filter((p) => p.kind === "personal" && p.flags.length).slice(0, 3);
   const inside = (r.pushers ?? []).filter((p) => p.kind !== "personal");

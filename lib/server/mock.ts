@@ -81,6 +81,19 @@ export function mockReport(subject: string, wallet?: string, depth: "scan" | "de
   const chain = summarise(moves);
   const pushers = input.handle || !input.contract ? mockPushers(h, posts) : undefined;
   const insiders = input.contract ? compareInsiders(previous, mockInsiders(input, h, d)) : undefined;
+  // A sample linked-wallet group on deep checks: some top wallets funded by one address
+  if (insiders && depth === "deep" && insiders.snapshot.top.length >= 4) {
+    const n = 2 + (h[23] % 3);
+    const ws = insiders.snapshot.top.slice(1, 1 + n).map((w) => w.address);
+    const tiedToDeployer = h[24] % 2 === 0 && !!insiders.snapshot.deployer;
+    insiders.clusters = [{
+      wallets: tiedToDeployer ? [...ws, insiders.snapshot.deployer!.address] : ws,
+      share: Math.round((insiders.snapshot.top.slice(1, 1 + n).reduce((a, w) => a + w.share, 0) + (tiedToDeployer ? insiders.snapshot.deployer!.share : 0)) * 10_000) / 10_000,
+      via: tiedToDeployer ? insiders.snapshot.deployer!.address : "0x5a3e" + "0".repeat(30) + "91c2",
+      how: tiedToDeployer ? "funded by the deployer" : "same funder",
+      includesDeployer: tiedToDeployer,
+    }];
+  }
   const serial = pushers ? pushers.filter((p) => p.alsoPushed.length >= 3).reduce((a, p) => a + p.posts, 0) / posts : 0;
   const inside = pushers ? Math.min(1, pushers.filter((p) => p.kind !== "personal").reduce((a, p) => a + p.posts, 0) / posts) : 0;
   // The project's own X account, sample numbers
