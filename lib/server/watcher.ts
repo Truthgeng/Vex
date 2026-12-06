@@ -169,7 +169,8 @@ export async function checkForTab(tab: TabRecord, input: CheckInput, opts: Check
       w.lastReport = { ...report, social: report.social ? { ...report.social, sample: report.social.sample.slice(0, 3) } : report.social };
       w.deepPending = undefined;
       if (report.social) w.baseline = report.social;
-      const alert = changeWorthAlerting(before, w.last);
+      // On its own, Vex only messages when something changed. A deep check you asked for always reports back.
+      const alert = changeWorthAlerting(before, w.last) ?? (!opts.auto ? "you asked for a deep check" : null);
       if (alert && tab.telegramChatId) {
         const sent = await sendTelegram(tab.telegramChatId, incidentText(subject, before, report, alert, opts.triggers, tab));
         if (sent) tab.log.unshift({ at: new Date().toISOString(), kind: "alert", subject, verdict: report.verdict, score: report.score, auto: opts.auto, note: alert });

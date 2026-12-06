@@ -338,7 +338,7 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
       {demo && <DemoBand />}
       <div className="desk-bar">
         <div className="wrap">
-          <WalletMenu wallet={wallet!} usdt={demo ? "5.00" : balance} celo={demo ? undefined : funds?.celo} demo={demo} busy={!!busy} onSwitch={demo ? undefined : () => { closeDeskForSwitch(); }} />
+          <WalletMenu wallet={wallet!} usdt={demo ? "5.00" : balance} celo={demo ? undefined : funds?.celo} demo={demo} busy={!!busy} telegram={demo ? undefined : tab!.telegram} onSwitch={demo ? undefined : () => { closeDeskForSwitch(); }} />
           <span className="chip-sep" />
           <div className="chip">Today <div className="tiny-bar"><i style={{ width: `${capUnits ? Math.min(100, (Number(spent) / Number(capUnits)) * 100) : 0}%` }} /></div> <b>{showUsdc(spent)} / {showUsdc(capUnits)}</b>{room && <span className="faint">from Celo</span>}</div>
           <span className="chip-sep" />
@@ -477,7 +477,7 @@ export default function Desk({ mode = "real" }: { mode?: "real" | "demo" }) {
 /* ---------------- Setup ---------------- */
 
 /** The address as a button: opens the full address, copy, balances, Celoscan and switching. */
-function WalletMenu(p: { wallet: string; usdt: string; celo?: string; demo?: boolean; busy: boolean; onSwitch?: () => void }) {
+function WalletMenu(p: { wallet: string; usdt: string; celo?: string; demo?: boolean; busy: boolean; onSwitch?: () => void; telegram?: { linked: boolean; link?: string } }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -531,6 +531,9 @@ function WalletMenu(p: { wallet: string; usdt: string; celo?: string; demo?: boo
             <div><small>USDT</small><b>{p.usdt || "…"}</b></div>
             <div><small>CELO</small><b>{p.celo !== undefined ? Number(p.celo).toFixed(2) : p.demo ? "n/a" : "…"}</b></div>
           </div>
+          {p.telegram && (p.telegram.linked
+            ? <span className="wallet-link wallet-static">Telegram alerts on</span>
+            : p.telegram.link ? <a className="wallet-link" href={p.telegram.link} target="_blank" rel="noreferrer">Link Telegram for alerts</a> : null)}
           {!p.demo && <a className="wallet-link" href={`https://celoscan.io/address/${p.wallet}`} target="_blank" rel="noreferrer">View on Celoscan</a>}
           {p.onSwitch && <button className="wallet-link" onClick={() => { setOpen(false); p.onSwitch!(); }} disabled={p.busy}>Use a different wallet</button>}
         </div>

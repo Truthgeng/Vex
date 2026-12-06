@@ -447,3 +447,5 @@ select.input { appearance: none; padding-right: 28px; background-image: linear-g
 .stats > div.bad b { color: var(--farmed); }
 .stats > div.good b { color: var(--real); }
 .stats b.small { font-size: 20px; }
+.wallet-static { cursor: default; color: var(--real); }
+.wallet-static:hover { text-decoration: none; }
