@@ -26,7 +26,7 @@ const BUDGET_MS = 20_000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The free explorer limits bursts (429), so back off and try again a couple of times. */
-async function get<T>(url: string, ms = 6_000): Promise<T> {
+async function get<T>(url: string, ms = 8_000): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(ms) });
     if (res.status === 429 && attempt < 3) { await wait(600 * 2 ** attempt + Math.random() * 300); continue; }
