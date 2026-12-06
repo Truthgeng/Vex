@@ -73,6 +73,15 @@ async function pool<T, R>(items: T[], size: number, fn: (t: T) => Promise<R>): P
   return out;
 }
 
+/** What the explorer said for each top wallet: for checking the grouping by hand. */
+export async function fundingTrail(chain: Chain, snap: InsiderSnapshot) {
+  return pool(snap.top, 4, async (h) => ({
+    wallet: h.address,
+    funder: await firstFunder(chain, h.address).catch((e) => `error: ${e.message}`),
+    tokenSource: await firstTokenSource(chain, snap.contract, h.address).catch((e) => `error: ${e.message}`),
+  }));
+}
+
 export async function linkedWallets(chain: Chain, snap: InsiderSnapshot): Promise<WalletCluster[]> {
   const deployer = snap.deployer?.address;
   const holders = snap.top.filter((h) => h.share > 0);

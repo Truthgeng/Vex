@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { insiderSnapshot } from "@/lib/server/insiders";
-import { linkedWallets } from "@/lib/server/clusters";
+import { fundingTrail, linkedWallets } from "@/lib/server/clusters";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -21,7 +21,8 @@ export async function GET(req: Request) {
   try {
     const snap = await insiderSnapshot(chain, contract);
     const linked = url.searchParams.get("linked") === "1" ? await linkedWallets(chain, snap).catch((e) => ({ error: String(e) })) : undefined;
-    return NextResponse.json(linked ? { ...snap, linked } : snap, { headers: { "cache-control": "s-maxage=300" } });
+    const trail = url.searchParams.get("trail") === "1" ? await fundingTrail(chain, snap) : undefined;
+    return NextResponse.json(linked || trail ? { ...snap, linked, trail } : snap, { headers: { "cache-control": "s-maxage=300" } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't read holders." }, { status: 502 });
   }
