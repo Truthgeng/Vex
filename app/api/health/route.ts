@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { storeCheck } from "@/lib/server/store";
 import { isMock } from "@/lib/server/scout";
-import { telegramReady } from "@/lib/server/telegram";
+import { botStatus, telegramReady } from "@/lib/server/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,7 @@ export async function GET() {
     live: !isMock(),
     store,
     telegram: telegramReady(),
+    bot: await botStatus(),
     attribution: !!process.env.ATTRIBUTION_CODE,
     cron: !!process.env.CRON_SECRET,
   });

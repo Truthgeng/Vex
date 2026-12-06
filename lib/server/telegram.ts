@@ -38,3 +38,25 @@ export async function setWebhook(siteUrl: string, secret: string) {
   });
   return res.json();
 }
+
+/** Whether the bot token works and the webhook points here. No secrets in the answer. */
+export async function botStatus() {
+  const t = botToken();
+  if (!t) return { ok: false, reason: "no token" };
+  try {
+    const [me, hook] = await Promise.all([
+      fetch(`https://api.telegram.org/bot${t}/getMe`).then((r) => r.json()),
+      fetch(`https://api.telegram.org/bot${t}/getWebhookInfo`).then((r) => r.json()),
+    ]);
+    return {
+      ok: !!me.ok,
+      username: me.result?.username,
+      reason: me.ok ? undefined : me.description,
+      webhook: hook.result?.url || null,
+      pending: hook.result?.pending_update_count,
+      lastError: hook.result?.last_error_message || null,
+    };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+}
