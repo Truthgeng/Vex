@@ -195,9 +195,4 @@ export async function withClusters(signals: InsiderSignals, before: InsiderSnaps
 }
 
 /** One plain sentence about a group, for findings and alerts. */
-export function describeCluster(c: WalletCluster): string {
-  const n = c.wallets.length;
-  if (c.how === "funded by the deployer") return `${n} top wallets were funded by the deployer and hold ${pct(c.share)} of supply together.`;
-  if (c.how === "tokens from the deployer") return `${n} top wallets got their first tokens straight from the deployer and hold ${pct(c.share)} together.`;
-  return `${n} top wallets were funded by the same address ${short(c.via)} and hold ${pct(c.share)} of supply together.`;
-}
+export { clusterLine as describeCluster } from "./verdict";

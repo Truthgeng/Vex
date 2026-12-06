@@ -1,4 +1,4 @@
-import type { ChainSignals, InsiderSignals, SocialSignals, Verdict, XHealth } from "@/lib/types";
+import type { ChainSignals, InsiderSignals, SocialSignals, Verdict, XHealth, WalletCluster } from "@/lib/types";
 
 /**
  * Fixed rules, so the same project always gets the same score. Starts at 100
@@ -6,6 +6,19 @@ import type { ChainSignals, InsiderSignals, SocialSignals, Verdict, XHealth } fr
  */
 /** Likes per 1,000 followers below which an audience barely engages, by account size. */
 export const lowEngagement = (followers: number) => (followers >= 100_000 ? 0.1 : followers >= 20_000 ? 0.5 : 1);
+
+const pct1 = (n: number) => `${n >= 0.1 ? Math.round(n * 100) : Math.round(n * 1000) / 10}%`;
+
+/** One plain sentence about a linked-wallet group. The deployer is named apart, never counted as a "top wallet". */
+export function clusterLine(c: WalletCluster): string {
+  const others = c.includesDeployer ? c.wallets.length - 1 : c.wallets.length;
+  const who = others === 1 ? "A top wallet" : `${others} top wallets`;
+  const verb = others === 1 ? "was" : "were";
+  const tail = c.includesDeployer ? `With the deployer they hold ${pct1(c.share)} of supply.` : `Together they hold ${pct1(c.share)} of supply.`;
+  if (c.how === "funded by the deployer") return `${who} ${verb} funded by the deployer. ${tail}`;
+  if (c.how === "tokens from the deployer") return `${who} got ${others === 1 ? "its" : "their"} first tokens straight from the deployer. ${tail}`;
+  return `${who} ${verb} funded by the same address ${c.via.slice(0, 6)}…${c.via.slice(-4)}. ${tail}`;
+}
 
 export function judge(
   social: SocialSignals | null | undefined,
@@ -31,7 +44,9 @@ export function judge(
     if (social.newAccountShare > 0.4) hit(15, `${pct(social.newAccountShare)} of ${fromReplies ? "replying" : "posting"} accounts are under 90 days old.`);
     if (social.accounts / social.posts > 0.7) reasons.push(`${social.accounts} different accounts across ${social.posts} posts, which looks organic.`);
   } else if (social) {
-    reasons.push(fromReplies ? `Only ${social.posts} replies under its latest posts, too few to judge.` : `Only ${social.posts} posts tagged it in 7 days, too few to judge.`);
+    reasons.push(fromReplies
+      ? social.posts === 0 ? "Couldn't read any replies under its latest posts today, so there is nothing to judge on who is pushing it." : `Only ${social.posts} replies under its latest posts, too few to judge.`
+      : social.posts === 0 ? "No posts tagged it in the last 7 days." : `Only ${social.posts} posts tagged it in 7 days, too few to judge.`);
   }
   if (fromReplies) reasons.push("X search is down at the data provider, so Vex read the replies under the project's latest posts instead.");
 
@@ -81,10 +96,9 @@ export function judge(
   const ins = extra.insiders;
   // Linked wallets: several top holders that look like one owner
   for (const c of (ins?.clusters ?? []).slice(0, 2)) {
-    const n = c.wallets.length;
-    const tied = c.how === "same funder" ? `were funded by the same address` : c.how === "funded by the deployer" ? "were funded by the deployer" : "got their first tokens from the deployer";
-    if (c.share >= 0.1 || (c.includesDeployer && c.share >= 0.03)) hit(c.includesDeployer ? 20 : 15, `${n} top wallets ${tied} and hold ${pct(c.share)} of supply together, so the real insider share is bigger than it looks.`);
-    else reasons.push(`${n} top wallets ${tied}, holding ${pct(c.share)} together.`);
+    const line = clusterLine(c);
+    if (c.share >= 0.1 || (c.includesDeployer && c.share >= 0.03)) hit(c.includesDeployer ? 20 : 15, `${line} So the real insider share is bigger than it looks.`);
+    else reasons.push(line);
   }
   if (ins) {
     evidence++;
