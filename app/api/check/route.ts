@@ -5,7 +5,7 @@ import { checkForTab, subjectOf } from "@/lib/server/watcher";
 import { caught, fail, readInput, tabFrom } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 180;
+export const maxDuration = 90;
 
 /** A one-off check, paid from the caller's own tab. */
 export async function POST(req: Request) {

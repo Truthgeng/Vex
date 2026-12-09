@@ -53,6 +53,18 @@ buy's X search was switched off during the hackathon (`available: false` in its 
 
 Within one check, the same paid request is bought once and shared.
 
+### Known issue, 9 Dec 2026: buy's gateway backed up
+
+After the deadline, buy's gateway started refusing payments with `verify_payment_failed: bad_signature (verify_busy)`, then settling them 90 to 150 seconds after the request. Checks with an X handle hung, and the agent paid for data that arrived too late to use. Vex now:
+
+1. Caps every paid call at 40 seconds and the paid part of a check at 45, so a check never hangs.
+2. Pays for at most two calls at once, and tries a call again when the gateway says `verify_busy` (nothing settles on a busy refusal, so this cannot pay twice).
+3. After one slow or busy answer, stops paying the gateway for 15 minutes. Holder checks are free and keep working; the report says the X data is paused.
+4. Shows the last X findings for that project, dated, when it has them. The score only uses what came in that day.
+5. Charges the scan price, not the deep price, when the paid data could not be bought, and sends the difference back. A check with only an X handle is refused before any charge while the gateway is paused.
+
+When the gateway recovers, Vex goes back to normal on its own.
+
 ## How Vex decides what to spend
 
 A deep check costs five times a scan, so Vex doesn't buy one every day. The rules are fixed in `lib/server/watcher.ts`, so the same numbers always lead to the same decision:

@@ -5,7 +5,7 @@ import { checkForTab, MAX_WATCHES, newWatch, runWatch } from "@/lib/server/watch
 import { caught, fail, readInput, tabFrom } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 180;
+export const maxDuration = 90;
 
 /** Adds a project to the watchlist and runs its first check right away. */
 export async function POST(req: Request) {

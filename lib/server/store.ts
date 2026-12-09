@@ -214,3 +214,16 @@ export const saveIdentity = (i: Identity) => set("identity", i);
 /** Plain key reads and writes for one-off records (owner payouts). */
 export const getRecord = <T>(key: string) => get<T>(key);
 export const setRecord = (key: string, value: unknown) => set(key, value);
+
+/**
+ * buy's gateway, when its payment check is backed up. Set for 15 minutes after
+ * a paid call times out or is refused as busy, so checks stop paying into it.
+ */
+const GATEWAY_KEY = "vex:gateway-slow";
+export const GATEWAY_PAUSE_S = 15 * 60;
+export async function gatewaySlow(): Promise<string | null> {
+  return get<string>(GATEWAY_KEY).catch(() => null);
+}
+export async function markGatewaySlow(): Promise<void> {
+  await set(GATEWAY_KEY, new Date().toISOString(), GATEWAY_PAUSE_S).catch(() => undefined);
+}

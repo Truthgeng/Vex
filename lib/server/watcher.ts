@@ -122,7 +122,10 @@ export async function checkForTab(tab: TabRecord, input: CheckInput, opts: Check
   let report: Report;
   try {
     const prev = opts.previousInsiders !== undefined ? opts.previousInsiders : opts.watch?.insiders;
-    report = await runCheck(input, tab.session, depth, prev);
+    // The last X findings for this handle, shown if buy's gateway is backed up today
+    const same = opts.watch ?? tab.watches?.find((x) => x.handle && x.handle === input.handle);
+    const lastX = same?.lastReport ?? null;
+    report = await runCheck(input, tab.session, depth, prev, lastX);
   } catch (e) {
     if (e instanceof TabError && opts.watch) {
       // The cap resets on its own; an expired tab does not
@@ -169,7 +172,7 @@ export async function checkForTab(tab: TabRecord, input: CheckInput, opts: Check
       // Keep the full report for the detail view, minus the raw sample posts
       w.lastReport = { ...report, social: report.social ? { ...report.social, sample: report.social.sample.slice(0, 3) } : report.social };
       w.deepPending = undefined;
-      if (report.social) w.baseline = report.social;
+      if (report.social && !report.xFrom) w.baseline = report.social;
       // On its own, Vex only messages when something changed. A deep check you asked for always reports back.
       const alert = changeWorthAlerting(before, w.last) ?? (!opts.auto ? "you asked for a deep check" : null);
       if (alert && tab.telegramChatId) {

@@ -201,6 +201,10 @@ export type Report = {
   xhealth?: XHealth | null;
   charge?: TabCharge;
   paidCalls: PaidCall[];
+  /** Set when buy's gateway was backed up and the paid X and transfer data were skipped. */
+  xPaused?: string;
+  /** When the X findings shown come from an earlier check, that check's time. */
+  xFrom?: string;
   mode: "mock" | "tab" | "direct";
   depth: Depth;
   at: string;

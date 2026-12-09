@@ -727,6 +727,12 @@ function Dossier(p: {
             </section>
           )}
           {r.insiders && <Holders i={r.insiders} />}
+          {r.xPaused && (
+            <p className="decision" style={{ borderColor: "var(--mixed)" }}>
+              <b>X data paused.</b> {r.xPaused}
+              {r.xFrom && <> The X findings below are from {new Date(r.xFrom).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</>}
+            </p>
+          )}
           {r.xhealth && <XAccount x={r.xhealth} />}
           {r.pushers?.length ? <Pushers list={r.pushers} mine={p.mine} /> : null}
           {r.social && (
