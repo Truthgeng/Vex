@@ -14,7 +14,11 @@ export type Payer = (service: string, path: string, body: unknown, maxUsd: strin
 async function readBody(service: string, res: Response): Promise<unknown> {
   const text = await res.text();
   // Never retry a failed paid call: it may already have settled
-  if (!res.ok) throw new Error(`${service} returned ${res.status}: ${text.slice(0, 300)}`);
+  if (!res.ok) {
+    // A v2 refusal says why in its PAYMENT-REQUIRED header; the v1 body only repeats the price
+    const why = refusalReason(res.headers.get("PAYMENT-REQUIRED"));
+    throw new Error(`${service} returned ${res.status}${why ? ` (${why})` : ""}: ${text.slice(0, 300)}`);
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -100,5 +104,16 @@ function decodeSettlement(header: string | null): { transaction?: string; amount
     return JSON.parse(Buffer.from(header, "base64").toString("utf8"));
   } catch {
     return null;
+  }
+}
+
+/** The error a v2 PAYMENT-REQUIRED header gives for refusing a payment, if any. */
+function refusalReason(header: string | null): string | undefined {
+  if (!header) return undefined;
+  try {
+    const v = JSON.parse(Buffer.from(header, "base64").toString("utf8")) as { error?: string };
+    return v.error || undefined;
+  } catch {
+    return undefined;
   }
 }

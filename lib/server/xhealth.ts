@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 export async function accountHealth(handle: string, pay: Payer, deep: boolean): Promise<XHealth> {
   const q = { queryParams: { screen_name: handle } };
   const [postsRaw, profileRaw, aboutRaw, followersRaw] = await Promise.all([
-    pay("x-user-posts", X_USER_POSTS, q, MAX()).catch(() => null),
+    pay("x-user-posts", X_USER_POSTS, q, MAX()).catch((e) => (console.error("x-user-posts failed", e), null)),
     deep ? pay("x-profile", X_PROFILE, q, MAX()).catch(() => null) : null,
     deep ? pay("x-about", X_ABOUT, q, MAX()).catch(() => null) : null,
     deep ? pay("x-followers", X_FOLLOWERS, q, MAX()).catch(() => null) : null,
