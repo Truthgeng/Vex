@@ -33,8 +33,8 @@ async function readBody(service: string, res: Response): Promise<unknown> {
  * hard maximum.
  */
 export function agentPayer(receipts: PaidCall[]): Payer {
-  return async (service, path, body, maxUsd) => {
-    const res = await x402.payingFetch(
+  const once = (path: string, body: unknown, maxUsd: string, service: string) =>
+    x402.payingFetch(
       { account: agentAccount(), network: "celo", preferredToken: "USDT" },
       `${BUY_GATEWAY}${path}`,
       {
@@ -49,9 +49,37 @@ export function agentPayer(receipts: PaidCall[]): Payer {
           receipts.push({ service, amount: String(info.amount ?? "0"), txHash: info.txHash, paidFrom: "agent", at: new Date().toISOString() });
         },
       },
-    );
-    return readBody(service, res);
-  };
+    ).then((res) => readBody(service, res));
+  return (service, path, body, maxUsd) =>
+    queued(async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await once(path, body, maxUsd, service);
+        } catch (e) {
+          // "verify_busy": the gateway refused before checking the payment, so
+          // nothing settled and a fresh attempt cannot pay twice
+          if (attempt >= BUSY_RETRIES || !/verify_busy/.test((e as Error).message)) throw e;
+          await new Promise((r) => setTimeout(r, 1_200 * (attempt + 1)));
+        }
+      }
+    });
+}
+
+/** How many times a call the gateway calls busy is tried again. */
+const BUSY_RETRIES = 2;
+/** Paid calls in flight at once. The gateway's payment check refuses bursts with verify_busy. */
+const PAID_AT_ONCE = () => Number(process.env.PAID_AT_ONCE || 2);
+let inFlight = 0;
+const waiting: (() => void)[] = [];
+async function queued<T>(run: () => Promise<T>): Promise<T> {
+  if (inFlight >= PAID_AT_ONCE()) await new Promise<void>((r) => waiting.push(r));
+  inFlight++;
+  try {
+    return await run();
+  } finally {
+    inFlight--;
+    waiting.shift()?.();
+  }
 }
 
 /**
