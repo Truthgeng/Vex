@@ -6,7 +6,7 @@ import { agentAccount } from "./agent";
 
 export const BUY_GATEWAY = "https://gateway.usebuy.ai";
 /** The longest one paid data call may take before Vex gives up on it. */
-const CALL_MS = () => Number(process.env.PAID_CALL_MS || 15_000);
+const CALL_MS = () => Number(process.env.PAID_CALL_MS || 60_000);
 
 /** One paid POST to a buy service. Returns the parsed body. */
 export type Payer = (service: string, path: string, body: unknown, maxUsd: string) => Promise<unknown>;

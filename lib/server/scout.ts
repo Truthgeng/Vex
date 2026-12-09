@@ -25,10 +25,10 @@ export const scanPrice = () => usdc(process.env.SCAN_PRICE || "0.01");
 export const priceOf = (depth: Depth) => (depth === "scan" ? scanPrice() : checkPrice());
 /**
  * How long a check may spend on X data, counted from the start of the check.
- * The routes stop at 60 seconds; this leaves time to score, and to send the
+ * The routes stop at 180 seconds; this leaves time to score, and to send the
  * charge back if nothing came in.
  */
-const X_BUDGET_MS = () => Number(process.env.X_BUDGET_MS || 40_000);
+const X_BUDGET_MS = () => Number(process.env.X_BUDGET_MS || 140_000);
 
 /** Resolves to null once the deadline passes, so one slow source cannot hang the check. */
 function within<T>(p: Promise<T>, ms: number, label: string): Promise<T | null> {
