@@ -23,6 +23,20 @@ export const checkPrice = () => usdc(process.env.CHECK_PRICE || "0.05");
 /** A scan: one X search, enough to notice that something moved. */
 export const scanPrice = () => usdc(process.env.SCAN_PRICE || "0.01");
 export const priceOf = (depth: Depth) => (depth === "scan" ? scanPrice() : checkPrice());
+/**
+ * How long a check may spend on X data, counted from the start of the check.
+ * The routes stop at 60 seconds; this leaves time to score, and to send the
+ * charge back if nothing came in.
+ */
+const X_BUDGET_MS = () => Number(process.env.X_BUDGET_MS || 40_000);
+
+/** Resolves to null once the deadline passes, so one slow source cannot hang the check. */
+function within<T>(p: Promise<T>, ms: number, label: string): Promise<T | null> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => (console.error(`${label} timed out after ${ms}ms`), resolve(null)), Math.max(ms, 1));
+    p.then((v) => (clearTimeout(t), resolve(v)), (e) => (clearTimeout(t), console.error(`${label} failed`, e), resolve(null)));
+  });
+}
 
 /**
  * One check. In tab mode: charge the user's Altana tab first (the onchain cap
@@ -41,6 +55,8 @@ export async function runCheck(
   if (depth === "scan" && !input.handle) depth = "deep";
   if (isMock() || isDemo(stored)) return mockReport(subject, stored?.walletAddress, depth, input, previousInsiders);
   if (!stored) throw new TabError("Open a tab first.");
+  const started = Date.now();
+  const xLeft = () => X_BUDGET_MS() - (Date.now() - started);
 
   const session = openTab(stored);
   const mode = payMode();
@@ -68,9 +84,11 @@ export async function runCheck(
   const [x, chain, insiders, xhealth] = await Promise.all([
     // X: the posts, the signals they add up to, and who wrote them
     input.handle
-      ? postsTagging(input.handle, pay, depth === "deep")
-          .then(async ({ posts, source }) => ({ social: { ...socialSignals(posts), source }, pushers: await whoIsPushing(subject, posts, input.handle) }))
-          .catch((e) => (console.error("x failed", e), null))
+      ? within(
+          postsTagging(input.handle, pay, depth === "deep").then(async ({ posts, source }) => ({ social: { ...socialSignals(posts), source }, pushers: await whoIsPushing(subject, posts, input.handle) })),
+          xLeft(),
+          "x",
+        )
       : Promise.resolve(undefined),
     // A day of transfers, paid, Celo only, deep checks only
     input.contract && depth === "deep" && chainName === "celo"
@@ -86,7 +104,7 @@ export async function runCheck(
       : Promise.resolve(undefined),
     // The project's own X account: posts on every run, history and followers on deep checks
     input.handle
-      ? accountHealth(input.handle, pay, depth === "deep").catch((e) => (console.error("x health failed", e), null))
+      ? within(accountHealth(input.handle, pay, depth === "deep"), xLeft(), "x health")
       : Promise.resolve(undefined),
   ]);
   const social: SocialSignals | null | undefined = x === undefined ? undefined : x?.social ?? null;

@@ -5,6 +5,8 @@ import type { PaidCall } from "@/lib/types";
 import { agentAccount } from "./agent";
 
 export const BUY_GATEWAY = "https://gateway.usebuy.ai";
+/** The longest one paid data call may take before Vex gives up on it. */
+const CALL_MS = () => Number(process.env.PAID_CALL_MS || 15_000);
 
 /** One paid POST to a buy service. Returns the parsed body. */
 export type Payer = (service: string, path: string, body: unknown, maxUsd: string) => Promise<unknown>;
@@ -37,6 +39,8 @@ export function agentPayer(receipts: PaidCall[]): Payer {
         body: JSON.stringify(body),
         maxAmount: usdc(maxUsd),
         maxRetries: 1,
+        // A stuck provider must not hold the whole check past Vercel's limit
+        signal: AbortSignal.timeout(CALL_MS()),
         onPayment: (info) => {
           receipts.push({ service, amount: String(info.amount ?? "0"), txHash: info.txHash, paidFrom: "agent", at: new Date().toISOString() });
         },
@@ -63,13 +67,13 @@ export function directPayer(session: Session, receipts: PaidCall[]): Payer {
     const url = `${BUY_GATEWAY}${path}`;
     const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
     // Read the price first, unpaid, and refuse anything over the maximum before signing
-    const probe = await fetch(url, init);
+    const probe = await fetch(url, { ...init, signal: AbortSignal.timeout(CALL_MS()) });
     if (probe.status !== 402) return readBody(service, probe);
     const asked = await askedAmount(probe);
     if (asked === null || asked > usdc(maxUsd)) {
       throw new Error(`${service} asked for ${asked ?? "an unreadable amount"}, over the ${maxUsd} USDT maximum`);
     }
-    const res = await fetchWithX402(session, url, init, { chainId: CELO_CHAIN_ID, preferRail: "eip3009" });
+    const res = await fetchWithX402(session, url, { ...init, signal: AbortSignal.timeout(CALL_MS()) }, { chainId: CELO_CHAIN_ID, preferRail: "eip3009" });
     const settled = decodeSettlement(res.headers.get("PAYMENT-RESPONSE") ?? res.headers.get("X-PAYMENT-RESPONSE"));
     receipts.push({ service, amount: settled?.amount ?? "0", txHash: settled?.transaction, paidFrom: "tab", at: new Date().toISOString() });
     return readBody(service, res);
