@@ -92,7 +92,7 @@ export async function runCheck(
       : Promise.resolve(undefined),
     // A day of transfers, paid, Celo only, deep checks only
     input.contract && depth === "deep" && chainName === "celo"
-      ? chainSignals(input.contract, pay).catch((e) => (console.error("chain failed", e), null))
+      ? within(chainSignals(input.contract, pay), xLeft(), "chain")
       : Promise.resolve(undefined),
     // Holders and insiders: free from the explorer, so every run gets it
     input.contract
